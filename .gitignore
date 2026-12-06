@@ -16,4 +16,5 @@ __pycache__/
 playwright-report/
 test-results/
 runners/**/models/
+runners/tests/fixtures/uploads/
 .cache/
