@@ -41,7 +41,7 @@ describe('Composer', () => {
     const user = userEvent.setup()
     render(<Harness />)
     expect(screen.queryByText('高级项')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /高级/ }))
+    await user.click(screen.getByRole('button', { name: /更多设置/ }))
     expect(screen.getByText('高级项')).toBeInTheDocument()
   })
 

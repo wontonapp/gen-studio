@@ -1,25 +1,26 @@
 import { useState } from 'react'
 
 import { Composer } from '@/components/composer'
-import { ActiveJobs, RecentJobs, useSeed } from '@/components/feed'
-import { Field, Segmented } from '@/components/controls'
+import { Field } from '@/components/controls'
+import { StudioPage, useSeed } from '@/components/feed'
 import { Uploader, usePicked } from '@/components/uploader'
 import { api, humanError } from '@/lib/api'
 import { useJobs, useModel } from '@/lib/jobs'
-import { KIND_META } from '@/lib/meta'
+import { cn } from '@/lib/utils'
 
 const RATIOS = [
-  { value: '1:1', label: '方形' },
-  { value: '4:3', label: '横' },
-  { value: '16:9', label: '宽' },
-  { value: '9:16', label: '竖' }
+  { value: '1:1', ratio: [18, 18], size: '1024x1024' },
+  { value: '4:3', ratio: [20, 15], size: '1152x864' },
+  { value: '16:9', ratio: [22, 12], size: '1280x720' },
+  { value: '9:16', ratio: [13, 21], size: '720x1280' }
 ] as const
 
-const SIZES: Record<string, string> = {
-  '1:1': '1024x1024',
-  '4:3': '1152x864',
-  '16:9': '1280x720',
-  '9:16': '720x1280'
+function Shape({ width, height }: { width: number; height: number }) {
+  return (
+    <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <rect x={(26 - width) / 2} y={(26 - height) / 2} width={width} height={height} rx="2" />
+    </svg>
+  )
 }
 
 export function ImagePage() {
@@ -36,7 +37,7 @@ export function ImagePage() {
   useSeed('image', (params, assets) => {
     setPrompt(typeof params.prompt === 'string' ? params.prompt : '')
     const size = typeof params.size === 'string' ? params.size : '1024x1024'
-    setRatio(Object.entries(SIZES).find(([, value]) => value === size)?.[0] ?? '1:1')
+    setRatio(RATIOS.find((entry) => entry.size === size)?.value ?? '1:1')
     setSeed(typeof params.seed === 'number' ? String(params.seed) : '')
     setSteps(typeof params.steps === 'number' ? String(params.steps) : '')
     picker.restore(assets)
@@ -48,7 +49,7 @@ export function ImagePage() {
     try {
       const body = {
         prompt,
-        size: SIZES[ratio] ?? '1024x1024',
+        size: RATIOS.find((entry) => entry.value === ratio)?.size ?? '1024x1024',
         ...(seed === '' ? {} : { seed: Number(seed) }),
         ...(steps === '' ? {} : { steps: Number(steps) })
       }
@@ -64,8 +65,7 @@ export function ImagePage() {
   }
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-xl font-semibold tracking-tight">{KIND_META.image.title}</h1>
+    <StudioPage kind="image">
       <Composer
         prompt={prompt}
         onPrompt={setPrompt}
@@ -75,6 +75,7 @@ export function ImagePage() {
         busy={busy}
         disabled={!model.available || picker.busy}
         error={error}
+        submitLabel="生成图片"
         advanced={
           <>
             <Field label="种子">
@@ -86,17 +87,30 @@ export function ImagePage() {
           </>
         }
       >
-        <Field label="参考图" hint={`最多 16 张，可不传`}>
+        <Field label="参考图" hint="可选">
           <Uploader items={picker.items} onAdd={(files) => void picker.add(files)} onRemove={picker.remove} accept={picker.accept} max={16} busy={picker.busy} label="加图" />
           {picker.error !== null ? <p className="text-[13px] text-destructive">{picker.error}</p> : null}
         </Field>
         <Field label="画面比例">
-          <Segmented value={ratio} options={[...RATIOS]} onChange={setRatio} disabled={busy} />
+          <div className="flex gap-1.5">
+            {RATIOS.map((entry) => (
+              <button
+                key={entry.value}
+                type="button"
+                disabled={busy}
+                onClick={() => setRatio(entry.value)}
+                className={cn(
+                  'flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border border-border text-[11px] text-muted-foreground transition-colors',
+                  ratio === entry.value ? 'border-seal bg-seal-soft text-foreground' : 'hover:bg-accent'
+                )}
+              >
+                <Shape width={entry.ratio[0]} height={entry.ratio[1]} />
+                {entry.value}
+              </button>
+            ))}
+          </div>
         </Field>
       </Composer>
-      {!model.available ? <p className="-mt-2 text-[13px] text-muted-foreground">图片模型还没上线，等 GPU 机接上就能用。</p> : null}
-      <ActiveJobs kind="image" />
-      <RecentJobs kind="image" />
-    </div>
+    </StudioPage>
   )
 }

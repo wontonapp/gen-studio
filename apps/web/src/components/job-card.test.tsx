@@ -43,7 +43,7 @@ function renderCard(entry: GenJob) {
   return render(
     <MemoryRouter>
       <JobsProvider>
-        <JobCard job={entry} onRegenerate={() => undefined} />
+        <JobCard job={entry} />
       </JobsProvider>
     </MemoryRouter>
   )
@@ -100,7 +100,7 @@ describe('JobCard', () => {
     )
     await user.click(screen.getByRole('button', { name: '删除' }))
     const dialog = screen.getByRole('dialog')
-    expect(dialog).toHaveTextContent('删除这条记录？')
+    expect(dialog).toHaveTextContent('删除这条作品？')
     await user.click(within(dialog).getByRole('button', { name: '删除' }))
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith('job_1'))
   })

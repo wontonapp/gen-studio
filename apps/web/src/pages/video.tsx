@@ -1,12 +1,11 @@
 import { useState } from 'react'
 
 import { Composer } from '@/components/composer'
-import { ActiveJobs, RecentJobs, useSeed } from '@/components/feed'
 import { Field, Segmented, Switch } from '@/components/controls'
+import { StudioPage, useSeed } from '@/components/feed'
 import { Uploader, usePicked } from '@/components/uploader'
 import { api, humanError } from '@/lib/api'
 import { useJobs, useModel } from '@/lib/jobs'
-import { KIND_META } from '@/lib/meta'
 import type { ModelView } from '@/lib/types'
 
 export function VideoPage() {
@@ -41,8 +40,16 @@ export function VideoPage() {
   })
 
   const submit = async (): Promise<void> => {
-    setBusy(true)
     setError(null)
+    if (mode === 'fl2va' && first.items.length === 0) {
+      setError('先放一张第一帧的图')
+      return
+    }
+    if (mode === 'ref2va' && refs.items.length === 0) {
+      setError('先放一张参考图')
+      return
+    }
+    setBusy(true)
     try {
       const body: Record<string, unknown> = {
         model: activeModel,
@@ -53,13 +60,10 @@ export function VideoPage() {
         ...(seed === '' ? {} : { seed: Number(seed) })
       }
       if (mode === 'fl2va') {
-        const frame = first.items[0]
-        if (frame === undefined) throw new Error('先放一张首帧图')
-        body.first_frame_asset_id = frame.asset.assetId
+        body.first_frame_asset_id = first.items[0]!.asset.assetId
         const ending = last.items[0]
         if (ending !== undefined) body.last_frame_asset_id = ending.asset.assetId
       } else {
-        if (refs.items.length === 0) throw new Error('至少放一张参考图')
         body.reference_asset_ids = refs.items.map((item) => item.asset.assetId)
       }
       apply(await api.video(body))
@@ -78,8 +82,7 @@ export function VideoPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-xl font-semibold tracking-tight">{KIND_META.video.title}</h1>
+    <StudioPage kind="video">
       <Composer
         prompt={prompt}
         onPrompt={setPrompt}
@@ -89,6 +92,7 @@ export function VideoPage() {
         busy={busy}
         disabled={!model.available || first.busy || last.busy || refs.busy}
         error={error}
+        submitLabel="生成视频"
         advanced={
           <Field label="种子">
             <input className="field" inputMode="numeric" placeholder="随机" value={seed} onChange={(event) => setSeed(event.target.value.replace(/\D/g, ''))} />
@@ -99,7 +103,7 @@ export function VideoPage() {
           <Segmented
             value={mode}
             options={[
-              { value: 'fl2va', label: '首尾帧' },
+              { value: 'fl2va', label: '首帧和尾帧' },
               { value: 'ref2va', label: '参考图' }
             ]}
             onChange={setMode}
@@ -109,7 +113,7 @@ export function VideoPage() {
         {mode === 'fl2va' ? (
           <div className="grid grid-cols-2 gap-3">
             <Field label="第一帧" hint="必填">
-              <Uploader items={first.items} onAdd={(files) => void first.add(files)} onRemove={first.remove} accept={first.accept} max={1} busy={first.busy} label="首帧" />
+              <Uploader items={first.items} onAdd={(files) => void first.add(files)} onRemove={first.remove} accept={first.accept} max={1} busy={first.busy} label="第一帧" />
             </Field>
             <Field label="最后一帧" hint="可选">
               <Uploader items={last.items} onAdd={(files) => void last.add(files)} onRemove={last.remove} accept={last.accept} max={1} busy={last.busy} label="尾帧" />
@@ -117,7 +121,7 @@ export function VideoPage() {
           </div>
         ) : (
           <Field label="参考图" hint="1–4 张">
-            <Uploader items={refs.items} onAdd={(files) => void refs.add(files)} onRemove={refs.remove} accept={refs.accept} max={4} busy={refs.busy} label="参考图" />
+            <Uploader items={refs.items} onAdd={(files) => void refs.add(files)} onRemove={refs.remove} accept={refs.accept} max={4} busy={refs.busy} label="加图" />
           </Field>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -125,14 +129,12 @@ export function VideoPage() {
             <Segmented value={duration} options={[{ value: 3, label: '3 秒' }, { value: 6, label: '6 秒' }, { value: 10, label: '10 秒' }]} onChange={setDuration} disabled={busy} />
           </Field>
           <Field label="清晰度">
-            <Segmented value={resolution} options={[{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p' }]} onChange={setResolution} disabled={busy} />
+            <Segmented value={resolution} options={[{ value: '720p', label: '普通' }, { value: '1080p', label: '高清' }]} onChange={setResolution} disabled={busy} />
           </Field>
         </div>
         <Switch checked={audio} onChange={setAudio} label="带声音" disabled={busy} />
       </Composer>
-      {spec !== undefined && !spec.available ? <p className="-mt-2 text-[13px] text-muted-foreground">这个模式现在没上线。</p> : null}
-      <ActiveJobs kind="video" />
-      <RecentJobs kind="video" />
-    </div>
+      {spec !== undefined && !spec.available ? <p className="px-1 text-[13px] text-muted-foreground">这个方式现在还没上线。</p> : null}
+    </StudioPage>
   )
 }

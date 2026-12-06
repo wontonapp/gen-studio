@@ -68,14 +68,14 @@ describe('HistoryPage', () => {
     expect(await screen.findByText(/还没有作品/)).toBeInTheDocument()
   })
 
-  test('点类型只查那一类，搜提示词带 q', async () => {
+  test('点类型只查那一类，搜作品描述带 q', async () => {
     api.jobs.mockResolvedValue({ jobs: [], nextBefore: null })
     const user = userEvent.setup()
     renderPage()
     await waitFor(() => expect(api.jobs).toHaveBeenCalled())
     await user.click(screen.getByRole('button', { name: '图片' }))
     await waitFor(() => expect(api.jobs).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'image' })))
-    await user.type(screen.getByPlaceholderText('搜提示词'), '猫')
+    await user.type(screen.getByPlaceholderText('搜作品描述'), '猫')
     await waitFor(() => expect(api.jobs).toHaveBeenLastCalledWith(expect.objectContaining({ q: '猫' })))
   })
 })

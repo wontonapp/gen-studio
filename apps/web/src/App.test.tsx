@@ -43,7 +43,7 @@ describe('登录闸', () => {
   test('令牌模式且没登录时先要令牌', async () => {
     api.config.mockResolvedValue({ authMode: 'token' })
     renderApp()
-    expect(await screen.findByText('输入访问令牌')).toBeInTheDocument()
+    expect(await screen.findByPlaceholderText('粘贴或输入口令')).toBeInTheDocument()
   })
 
   test('令牌模式已存令牌直接进工作台', async () => {
@@ -64,8 +64,8 @@ describe('登录闸', () => {
     api.models.mockRejectedValue(new Error('nope'))
     const user = userEvent.setup()
     renderApp()
-    await user.type(await screen.findByPlaceholderText('访问令牌'), 'bad-token')
+    await user.type(await screen.findByPlaceholderText('粘贴或输入口令'), 'bad-token')
     await user.click(screen.getByRole('button', { name: '进入' }))
-    expect(await screen.findByText('输入访问令牌')).toBeInTheDocument()
+    expect(await screen.findByPlaceholderText('粘贴或输入口令')).toBeInTheDocument()
   })
 })

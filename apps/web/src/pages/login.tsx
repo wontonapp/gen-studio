@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
-import { KeyRound } from 'lucide-react'
 
+import { Sparkles } from '@/components/icons'
+import { ThemeMenu } from '@/components/theme-menu'
 import { api, getToken, humanError, setToken } from '@/lib/api'
-import type { ConfigView } from '@/lib/types'
 import { useJobs } from '@/lib/jobs'
+import type { ConfigView } from '@/lib/types'
 
 export function LoginPage({ onDone }: { onDone: () => void }) {
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return (
-    <div className="grid min-h-dvh place-items-center px-6">
+    <div className="relative grid min-h-dvh place-items-center px-6">
+      <ThemeMenu className="fixed top-3 right-3" />
       <form
         className="w-full max-w-sm"
         onSubmit={(event) => {
@@ -24,28 +26,41 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
             .then(onDone)
             .catch((cause) => {
               setToken(null)
-              setError(humanError(cause).message)
+              setError(humanError(cause).status === 401 ? '口令不对，再试一次。' : humanError(cause).message)
             })
             .finally(() => setBusy(false))
         }}
       >
-        <div className="grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
-          <KeyRound size={20} />
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-11 place-items-center rounded-xl bg-seal text-seal-foreground shadow-sm" data-kubai-trigger>
+            <Sparkles size={22} />
+          </span>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">工坊</h1>
+            <p className="text-[13px] text-muted-foreground">把一句话变成图片、视频和音乐</p>
+          </div>
         </div>
-        <h1 className="mt-4 text-xl font-semibold">输入访问令牌</h1>
-        <p className="mt-1 text-sm text-muted-foreground">管理员给的那串，只需要输一次。</p>
-        <input
-          className="field mt-4"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          placeholder="访问令牌"
-          autoFocus
-          autoComplete="off"
-        />
-        {error !== null ? <p className="mt-2 text-[13px] text-destructive">{error}</p> : null}
-        <button type="submit" disabled={busy} className="mt-3 h-10 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50">
-          {busy ? '验证中…' : '进入'}
+
+        <div className="mt-7 space-y-2">
+          <label htmlFor="pass" className="text-[13px] font-medium">
+            访问口令
+          </label>
+          <input
+            id="pass"
+            className="h-12 w-full rounded-xl border-0 bg-muted px-4 text-[16px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            placeholder="粘贴或输入口令"
+            autoFocus
+            autoComplete="off"
+          />
+          {error !== null ? <p className="text-[13px] text-destructive">{error}</p> : null}
+        </div>
+
+        <button type="submit" disabled={busy} className="mt-4 h-12 w-full rounded-xl bg-seal text-[15px] font-medium text-seal-foreground shadow-sm disabled:opacity-60">
+          {busy ? '正在进入…' : '进入'}
         </button>
+        <p className="mt-3 text-center text-xs text-muted-foreground">第一次来？向给你链接的人要口令。</p>
       </form>
     </div>
   )
@@ -74,5 +89,5 @@ export function useTokenGate(config: ConfigView | null): { ready: boolean; login
 export function ErrorBanner() {
   const { error } = useJobs()
   if (error === null) return null
-  return <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive">{error}</div>
+  return <div className="mb-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive">{error}</div>
 }

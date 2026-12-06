@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Search } from 'lucide-react'
 
-import { JobCard } from '@/components/job-card'
-import { regenerate } from '@/components/feed'
 import { Spinner } from '@/components/button'
+import { JobCard } from '@/components/job-card'
+import { Search } from '@/components/icons'
 import { api, humanError } from '@/lib/api'
 import { useJobs } from '@/lib/jobs'
 import { KIND_META } from '@/lib/meta'
@@ -16,7 +15,7 @@ const KINDS = Object.keys(KIND_META) as JobKind[]
 export function HistoryPage() {
   const [search, setSearch] = useSearchParams()
   const kind = (search.get('kind') as JobKind | null) ?? undefined
-  const { setSeed } = useJobs()
+  const { jobs: liveJobs } = useJobs()
   const [q, setQ] = useState('')
   const [jobs, setJobs] = useState<GenJob[]>([])
   const [next, setNext] = useState<number | null>(null)
@@ -48,6 +47,12 @@ export function HistoryPage() {
     }
   }, [kind, q])
 
+  const merged = useMemo(() => {
+    const map = new Map(jobs.map((job) => [job.id, job]))
+    for (const job of liveJobs) if (map.has(job.id)) map.set(job.id, job)
+    return [...map.values()].sort((left, right) => right.createdAt - left.createdAt)
+  }, [jobs, liveJobs])
+
   const more = async (): Promise<void> => {
     if (next === null) return
     try {
@@ -61,17 +66,17 @@ export function HistoryPage() {
 
   const groups = useMemo(() => {
     const map = new Map<string, GenJob[]>()
-    for (const job of jobs) {
+    for (const job of merged) {
       const label = dayLabel(job.createdAt)
       map.set(label, [...(map.get(label) ?? []), job])
     }
     return [...map.entries()]
-  }, [jobs])
+  }, [merged])
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold tracking-tight">历史</h1>
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="mx-auto max-w-5xl space-y-4">
+      <h1 className="text-[22px] font-semibold tracking-tight">历史</h1>
+      <div className="flex flex-wrap items-center gap-1.5">
         <button type="button" onClick={() => setSearch({})} className={cn('chip', kind === undefined && 'chip-on')}>
           全部
         </button>
@@ -80,35 +85,28 @@ export function HistoryPage() {
             {KIND_META[entry].label}
           </button>
         ))}
-        <label className="ml-auto flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-muted-foreground focus-within:border-ring">
-          <Search size={14} />
-          <input value={q} onChange={(event) => setQ(event.target.value)} placeholder="搜提示词" className="w-28 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground sm:w-40" />
-        </label>
       </div>
+      <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-border bg-card px-3 text-muted-foreground focus-within:border-ring">
+        <Search size={15} />
+        <input value={q} onChange={(event) => setQ(event.target.value)} placeholder="搜作品描述" className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
+      </label>
 
       {error !== null ? <p className="text-sm text-destructive">{error}</p> : null}
       {loading ? (
         <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
           <Spinner /> 正在读…
         </p>
-      ) : jobs.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border px-4 py-12 text-center">
-          <p className="text-sm text-muted-foreground">{q === '' ? '还没有作品，回去做点东西吧。' : '没找到匹配的提示词。'}</p>
+      ) : merged.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border px-4 py-16 text-center">
+          <p className="text-sm text-muted-foreground">{q === '' ? '还没有作品，回去做点东西吧。' : '没找到这段描述。'}</p>
         </div>
       ) : (
         groups.map(([label, entries]) => (
           <section key={label} className="space-y-2">
             <h2 className="pt-1 text-xs text-muted-foreground">{label}</h2>
-            <div className="grid items-start gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-2 items-start gap-x-3 gap-y-5 sm:grid-cols-3 xl:grid-cols-4">
               {entries.map((job) => (
-                <JobCard
-                  key={job.id}
-                  job={job}
-                  onRegenerate={(target) => {
-                    regenerate(setSeed, target)
-                    window.scrollTo({ top: 0 })
-                  }}
-                />
+                <JobCard key={job.id} job={job} />
               ))}
             </div>
           </section>

@@ -91,7 +91,7 @@ const HUMAN: Record<string, string> = {
   upstream_error: '调度器出了点问题',
   content_rejected: '内容被模型拒了，换个说法或参考图再试',
   invalid_params: '参数不对',
-  unauthorized: '访问令牌不对',
+  unauthorized: '口令不对',
   network: '网络断了',
   model_error: '模型出错了'
 }

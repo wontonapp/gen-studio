@@ -4,8 +4,17 @@ import { cn } from '@/lib/utils'
 
 export function Switch({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: ReactNode; disabled?: boolean }) {
   return (
-    <label className={cn('inline-flex cursor-pointer items-center gap-2 text-sm select-none', disabled && 'cursor-not-allowed opacity-50')}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+    <label className={cn('inline-flex cursor-pointer items-center gap-2.5 text-sm select-none', disabled && 'cursor-not-allowed opacity-50')}>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={cn('relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors', checked ? 'bg-seal' : 'bg-input')}
+      >
+        <span className={cn('absolute top-[3px] size-4 rounded-full bg-card shadow transition-[left]', checked ? 'left-[19px]' : 'left-[3px]')} />
+      </button>
       {label}
     </label>
   )

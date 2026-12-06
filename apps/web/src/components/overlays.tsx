@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { X } from './icons'
 
 export function Lightbox({ src, onClose, children }: { src: string; onClose: () => void; children?: ReactNode }) {
   useEffect(() => {

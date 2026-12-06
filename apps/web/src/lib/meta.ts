@@ -1,11 +1,11 @@
-import { Clapperboard, History, Image, Maximize2, Music, type LucideIcon } from 'lucide-react'
+import { Clapperboard, History, Image, Maximize, Music, type IconComponent } from '@/components/icons'
 
 import type { JobKind } from './types'
 
 export interface KindMeta {
   label: string
   path: string
-  icon: LucideIcon
+  icon: IconComponent
   title: string
 }
 
@@ -13,7 +13,7 @@ export const KIND_META: Record<JobKind, KindMeta> = {
   image: { label: '图片', path: '/', icon: Image, title: '做一张图' },
   video: { label: '视频', path: '/video', icon: Clapperboard, title: '做一段视频' },
   music: { label: '音乐', path: '/music', icon: Music, title: '做一首音乐' },
-  upscale: { label: '放大', path: '/upscale', icon: Maximize2, title: '把画面变清晰' }
+  upscale: { label: '放大', path: '/upscale', icon: Maximize, title: '让画质变清晰' }
 }
 
 export const HISTORY_META: KindMeta = { label: '历史', path: '/history', icon: History, title: '历史' }
