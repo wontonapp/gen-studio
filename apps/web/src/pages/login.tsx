@@ -32,7 +32,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
         }}
       >
         <div className="flex items-center gap-2.5">
-          <span className="grid size-11 place-items-center rounded-xl bg-seal text-seal-foreground shadow-sm" data-kubai-trigger>
+          <span className="grid size-11 place-items-center rounded-md bg-primary text-primary-foreground shadow-sm" data-kubai-trigger>
             <Sparkles size={22} />
           </span>
           <div>
@@ -57,7 +57,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
           {error !== null ? <p className="text-[13px] text-destructive">{error}</p> : null}
         </div>
 
-        <button type="submit" disabled={busy} className="mt-4 h-12 w-full rounded-xl bg-seal text-[15px] font-medium text-seal-foreground shadow-sm disabled:opacity-60">
+        <button type="submit" disabled={busy} className="mt-4 h-12 w-full rounded-xl bg-primary text-[15px] font-medium text-primary-foreground shadow-sm disabled:opacity-60">
           {busy ? '正在进入…' : '进入'}
         </button>
         <p className="mt-3 text-center text-xs text-muted-foreground">第一次来？向给你链接的人要口令。</p>

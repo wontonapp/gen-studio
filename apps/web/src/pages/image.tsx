@@ -101,7 +101,7 @@ export function ImagePage() {
                 onClick={() => setRatio(entry.value)}
                 className={cn(
                   'flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border border-border text-[11px] text-muted-foreground transition-colors',
-                  ratio === entry.value ? 'border-seal bg-seal-soft text-foreground' : 'hover:bg-accent'
+                  ratio === entry.value ? 'border-primary bg-secondary text-foreground' : 'hover:bg-accent'
                 )}
               >
                 <Shape width={entry.ratio[0]} height={entry.ratio[1]} />

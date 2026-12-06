@@ -70,7 +70,7 @@ describe('JobCard', () => {
     expect(screen.getByText(/62%/)).toBeInTheDocument()
   })
 
-  test('成功后给下载链接，链接带 attachment', () => {
+  test('成功后给下载链接，链接带 attachment', async () => {
     renderCard(
       job({
         status: 'succeeded',
@@ -78,6 +78,8 @@ describe('JobCard', () => {
         outputs: [{ assetId: 'ast_1', url: '/api/assets/ast_1?exp=1&sig=x', mime: 'image/png', bytes: 100 }]
       })
     )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: '更多' }))
     const download = screen.getByRole('link', { name: /下载/ })
     expect(download.getAttribute('href')).toBe('/api/assets/ast_1?exp=1&sig=x&download=1')
   })
@@ -98,6 +100,7 @@ describe('JobCard', () => {
         outputs: [{ assetId: 'ast_1', url: '/api/assets/ast_1?exp=1&sig=x', mime: 'image/png', bytes: 100 }]
       })
     )
+    await user.click(screen.getByRole('button', { name: '更多' }))
     await user.click(screen.getByRole('button', { name: '删除' }))
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveTextContent('删除这条作品？')

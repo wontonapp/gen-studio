@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { X } from './icons'
 
-export function Lightbox({ src, onClose, children }: { src: string; onClose: () => void; children?: ReactNode }) {
+export function Lightbox({ src, video = false, onClose, children }: { src: string; video?: boolean; onClose: () => void; children?: ReactNode }) {
   useEffect(() => {
     const listener = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose()
@@ -18,7 +18,11 @@ export function Lightbox({ src, onClose, children }: { src: string; onClose: () 
       <button type="button" aria-label="关闭" className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-card/90 text-foreground shadow-lg">
         <X size={20} />
       </button>
-      <img src={src} alt="" className="max-h-[88dvh] max-w-full rounded-lg object-contain shadow-lg" onClick={(event) => event.stopPropagation()} />
+      {video ? (
+        <video src={src} controls autoPlay playsInline className="max-h-[88dvh] max-w-full rounded-lg bg-black shadow-lg" onClick={(event) => event.stopPropagation()} />
+      ) : (
+        <img src={src} alt="" className="max-h-[88dvh] max-w-full rounded-lg object-contain shadow-lg" onClick={(event) => event.stopPropagation()} />
+      )}
       {children}
     </div>
   )

@@ -1,3 +1,4 @@
+import { setVariant } from 'kubai-icons-react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
@@ -33,6 +34,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement
     root.classList.toggle('dark', resolved === 'dark')
     root.style.colorScheme = resolved
+    setVariant(root, 'color')
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'dark' ? '#191b1e' : '#f7f7f8')
   }, [resolved])
 

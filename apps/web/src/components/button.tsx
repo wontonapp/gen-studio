@@ -7,7 +7,7 @@ type Size = 'sm' | 'md' | 'lg' | 'icon'
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
-  seal: 'bg-seal text-seal-foreground shadow-sm hover:bg-seal/90',
+  seal: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
   secondary: 'border border-border bg-card text-foreground hover:bg-accent',
   ghost: 'text-muted-foreground hover:bg-accent hover:text-foreground',
   danger: 'border border-border bg-card text-destructive hover:bg-destructive/10'
@@ -25,7 +25,7 @@ export function Button({ variant = 'primary', size = 'md', className, type = 'bu
     <button
       type={type}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-[background-color,border-color,color,scale,box-shadow] duration-150 outline-none active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:border disabled:border-transparent disabled:bg-seal/40 disabled:text-seal-foreground disabled:shadow-none',
+        'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-[background-color,border-color,color,scale,box-shadow] duration-150 outline-none active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:border disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none',
         VARIANTS[variant],
         SIZES[size],
         className

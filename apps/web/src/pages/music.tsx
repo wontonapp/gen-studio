@@ -4,6 +4,7 @@ import { Composer } from '@/components/composer'
 import { Field, Segmented, Switch } from '@/components/controls'
 import { StudioPage, useSeed } from '@/components/feed'
 import { Uploader, usePicked } from '@/components/uploader'
+import { Plus } from '@/components/icons'
 import { api, humanError } from '@/lib/api'
 import { useJobs, useModel } from '@/lib/jobs'
 
@@ -100,8 +101,8 @@ export function MusicPage() {
               </div>
             </Field>
           ) : (
-            <button type="button" onClick={() => setWriteLyrics(true)} className="flex h-9 items-center rounded-lg px-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground">
-              自己写歌词
+            <button type="button" onClick={() => setWriteLyrics(true)} className="chip h-8 self-start">
+              <Plus size={13} />自己写歌词
             </button>
           )
         ) : null}

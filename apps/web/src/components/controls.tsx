@@ -11,7 +11,7 @@ export function Switch({ checked, onChange, label, disabled = false }: { checked
         aria-checked={checked}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={cn('relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors', checked ? 'bg-seal' : 'bg-input')}
+        className={cn('relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors', checked ? 'bg-primary' : 'bg-input')}
       >
         <span className={cn('absolute top-[3px] size-4 rounded-full bg-card shadow transition-[left]', checked ? 'left-[19px]' : 'left-[3px]')} />
       </button>

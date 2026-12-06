@@ -42,7 +42,7 @@ export function VideoPage() {
   const submit = async (): Promise<void> => {
     setError(null)
     if (mode === 'fl2va' && first.items.length === 0) {
-      setError('先放一张第一帧的图')
+      setError('先放一张首帧图')
       return
     }
     if (mode === 'ref2va' && refs.items.length === 0) {
@@ -103,7 +103,7 @@ export function VideoPage() {
           <Segmented
             value={mode}
             options={[
-              { value: 'fl2va', label: '首帧和尾帧' },
+              { value: 'fl2va', label: '首帧到尾帧' },
               { value: 'ref2va', label: '参考图' }
             ]}
             onChange={setMode}
@@ -112,10 +112,10 @@ export function VideoPage() {
         </Field>
         {mode === 'fl2va' ? (
           <div className="grid grid-cols-2 gap-3">
-            <Field label="第一帧" hint="必填">
-              <Uploader items={first.items} onAdd={(files) => void first.add(files)} onRemove={first.remove} accept={first.accept} max={1} busy={first.busy} label="第一帧" />
+            <Field label="首帧" hint="必填">
+              <Uploader items={first.items} onAdd={(files) => void first.add(files)} onRemove={first.remove} accept={first.accept} max={1} busy={first.busy} label="首帧" />
             </Field>
-            <Field label="最后一帧" hint="可选">
+            <Field label="尾帧" hint="可选">
               <Uploader items={last.items} onAdd={(files) => void last.add(files)} onRemove={last.remove} accept={last.accept} max={1} busy={last.busy} label="尾帧" />
             </Field>
           </div>

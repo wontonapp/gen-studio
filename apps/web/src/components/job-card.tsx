@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { useJobs } from '@/lib/jobs'
@@ -7,7 +7,7 @@ import type { GenJob } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { AudioPlayer } from './audio-player'
 import { Button, IconButton, Spinner } from './button'
-import { ArrowLeft, Download, Maximize, MoreHorizontal, RotateCcw, Trash, X } from './icons'
+import { ArrowLeft, Download, Maximize, MoreHorizontal, Play, RotateCcw, Trash, X } from './icons'
 import { Confirm, Lightbox } from './overlays'
 
 function headline(job: GenJob): string {
@@ -23,7 +23,10 @@ export function JobCard({ job }: { job: GenJob }) {
   const { cancel, remove, setSeed } = useJobs()
   const navigate = useNavigate()
   const [zoom, setZoom] = useState(false)
+  const [zoomVideo, setZoomVideo] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const menuBox = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
   const title = headline(job)
   const active = job.status === 'queued' || job.status === 'loading_model' || job.status === 'running'
@@ -39,6 +42,15 @@ export function JobCard({ job }: { job: GenJob }) {
     navigate(KIND_META[job.kind].path)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+
+  useEffect(() => {
+    if (!menu) return
+    const away = (event: MouseEvent): void => {
+      if (menuBox.current !== null && !menuBox.current.contains(event.target as Node)) setMenu(false)
+    }
+    document.addEventListener('mousedown', away)
+    return () => document.removeEventListener('mousedown', away)
+  }, [menu])
 
   const act = async (run: () => Promise<void>): Promise<void> => {
     setBusy(true)
@@ -99,7 +111,7 @@ export function JobCard({ job }: { job: GenJob }) {
   }
 
   return (
-    <article className="group">
+    <article className="group relative">
       {output !== undefined ? (
         <div className="relative overflow-hidden rounded-xl bg-muted">
           {output.mime.startsWith('image/') ? (
@@ -107,57 +119,77 @@ export function JobCard({ job }: { job: GenJob }) {
               <img src={output.url} alt={title} loading="lazy" className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-[1.01]" />
             </button>
           ) : output.mime.startsWith('video/') ? (
-            <video src={output.url} poster={output.posterUrl} controls playsInline preload="metadata" className="aspect-square w-full bg-black object-cover" />
+            <button type="button" aria-label={`播放 ${title}`} onClick={() => setZoomVideo(true)} className="relative block w-full">
+              <video src={output.url} poster={output.posterUrl} muted playsInline preload="metadata" className="aspect-square w-full bg-black object-cover" />
+              <span className="absolute right-2 bottom-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] text-white tabular">
+                {output.durationSec === undefined ? '视频' : `${Math.floor(output.durationSec / 60)}:${String(Math.round(output.durationSec % 60)).padStart(2, '0')}`}
+              </span>
+              <span className="absolute bottom-2 left-2 grid size-7 place-items-center rounded-full bg-black/55 text-white backdrop-blur">
+                <Play size={13} />
+              </span>
+            </button>
           ) : (
-            <div className="grid aspect-[4/3] place-items-center p-3">
-              <AudioPlayer src={output.url} className="w-full" />
-            </div>
+            <AudioPlayer src={output.url} cover />
           )}
-          <div className="absolute top-2 right-2 hidden gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 md:flex">
-            <IconButton label="再来一版" className="size-8 bg-background/85 shadow-sm backdrop-blur" onClick={again}>
-              <RotateCcw size={14} />
-            </IconButton>
-            <a
-              href={downloadUrl}
-              download
-              aria-label="下载"
-              className="icon-btn size-8 bg-background/85 shadow-sm backdrop-blur hover:bg-background"
-            >
-              <Download size={14} />
-            </a>
-            {output.mime.startsWith('image/') ? (
-              <>
-                <IconButton
-                  label="用作首帧"
-                  className="size-8 bg-background/85 shadow-sm backdrop-blur"
-                  onClick={() => {
-                    setSeed({ kind: 'video', params: { model: 'minimax-h3-fl2va', prompt: typeof job.params.prompt === 'string' ? job.params.prompt : '' }, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'first_frame' }] })
-                    navigate('/video')
-                  }}
-                >
-                  <ArrowLeft size={14} />
-                </IconButton>
-                <IconButton label="放大" className="size-8 bg-background/85 shadow-sm backdrop-blur" onClick={() => setSeed({ kind: 'upscale', params: {}, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'input' }] })}>
-                  <Maximize size={14} />
-                </IconButton>
-              </>
-            ) : null}
-          </div>
-          <Link to={`/job/${job.id}`} aria-label="更多" className="icon-btn absolute top-2 right-2 size-8 bg-background/85 shadow-sm backdrop-blur md:hidden">
-            <MoreHorizontal size={14} />
-          </Link>
         </div>
       ) : null}
-      <div className="mt-1 flex items-start gap-1 px-0.5">
-        <Link to={`/job/${job.id}`} className="line-clamp-1 min-w-0 flex-1 text-[13px] leading-5 text-foreground hover:underline">
+      {output !== undefined ? (
+            <div ref={menuBox} className="absolute top-2 right-2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+              <IconButton label="更多" className="size-8 bg-background/85 shadow-sm backdrop-blur" aria-expanded={menu} onClick={() => setMenu((value) => !value)}>
+                <MoreHorizontal size={15} />
+              </IconButton>
+              {menu ? (
+                <div className="mt-1 w-36 overflow-hidden rounded-xl border border-border bg-popover p-1 text-[13px] shadow-lg">
+                  <a href={downloadUrl} download className="flex h-8 items-center gap-2 rounded-lg px-2 hover:bg-accent">
+                    <Download size={14} />下载
+                  </a>
+                  <button type="button" onClick={() => { setMenu(false); again() }} className="flex h-8 w-full items-center gap-2 rounded-lg px-2 hover:bg-accent">
+                    <RotateCcw size={14} />再来一版
+                  </button>
+                  {output.mime.startsWith('image/') ? (
+                    <>
+                      <button
+                        type="button"
+                        className="flex h-8 w-full items-center gap-2 rounded-lg px-2 hover:bg-accent"
+                        onClick={() => {
+                          setMenu(false)
+                          setSeed({ kind: 'video', params: { model: 'minimax-h3-fl2va', prompt: typeof job.params.prompt === 'string' ? job.params.prompt : '' }, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'first_frame' }] })
+                          navigate('/video')
+                        }}
+                      >
+                        <ArrowLeft size={14} />用作首帧
+                      </button>
+                      <button
+                        type="button"
+                        className="flex h-8 w-full items-center gap-2 rounded-lg px-2 hover:bg-accent"
+                        onClick={() => {
+                          setMenu(false)
+                          setSeed({ kind: 'upscale', params: {}, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'input' }] })
+                          navigate('/upscale')
+                        }}
+                      >
+                        <Maximize size={14} />放大
+                      </button>
+                    </>
+                  ) : null}
+                  <Link to={`/job/${job.id}`} className="flex h-8 items-center gap-2 rounded-lg px-2 hover:bg-accent" onClick={() => setMenu(false)}>
+                    <MoreHorizontal size={14} />详情
+                  </Link>
+                  <button type="button" onClick={() => { setMenu(false); setConfirm(true) }} className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-destructive hover:bg-accent">
+                    <Trash size={14} />删除
+                  </button>
+                </div>
+              ) : null}
+            </div>
+      ) : null}
+      <div className="mt-1 px-0.5">
+        <Link to={`/job/${job.id}`} className="line-clamp-1 block text-[13px] leading-5 text-foreground hover:underline">
           {title}
         </Link>
-        <IconButton label="删除" className="size-6 shrink-0 text-muted-foreground" onClick={() => setConfirm(true)}>
-          <Trash size={13} />
-        </IconButton>
       </div>
 
       {zoom && output !== undefined ? <Lightbox src={output.url} onClose={() => setZoom(false)} /> : null}
+      {zoomVideo && output !== undefined ? <Lightbox src={output.url} video onClose={() => setZoomVideo(false)} /> : null}
       <Confirm
         open={confirm}
         title="删除这条作品？"

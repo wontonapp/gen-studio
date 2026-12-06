@@ -13,7 +13,7 @@ export function Shell() {
       <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-[84rem] items-center gap-3 px-4">
           <Link to="/" className="flex shrink-0 items-center gap-2" data-kubai-trigger>
-            <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+            <span className="grid size-7 place-items-center rounded-md bg-primary text-primary-foreground">
               <Sparkles size={16} />
             </span>
             <span className="text-[17px] font-semibold tracking-tight">工坊</span>

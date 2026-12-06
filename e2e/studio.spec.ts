@@ -39,7 +39,7 @@ test('视频：首帧提交出片', async ({ page }) => {
       'base64'
     )
   })
-  await expect(page.locator('main img')).toBeVisible()
+  await expect(page.locator('main form img').first()).toBeVisible()
   await page.getByRole('button', { name: /生成/ }).click()
   const card = page.locator('article').filter({ hasText: prompt }).first()
   await expect(card.locator('video')).toBeVisible({ timeout: 40_000 })
@@ -58,7 +58,7 @@ test('放大：成功后有下载', async ({ page }) => {
       'base64'
     )
   })
-  await expect(page.locator('main img')).toBeVisible()
+  await expect(page.locator('main form img').first()).toBeVisible()
   await page.getByRole('button', { name: '让画质变清晰' }).click()
   await expect(page.locator('article')).toHaveCount(before + 1, { timeout: 40_000 })
   await expect(page.locator('article').first().locator('img')).toBeVisible({ timeout: 40_000 })

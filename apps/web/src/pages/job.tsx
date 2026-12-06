@@ -83,7 +83,7 @@ export function JobPage() {
       <JobCard job={live} />
       {output !== undefined ? (
         <div className="flex flex-wrap gap-2">
-          <a href={`${output.url}${output.url.includes('?') ? '&' : '?'}download=1`} download className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-seal px-3.5 text-sm font-medium text-seal-foreground shadow-sm">
+          <a href={`${output.url}${output.url.includes('?') ? '&' : '?'}download=1`} download className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground shadow-sm">
             <Download size={15} />下载
           </a>
           <Button variant="secondary" onClick={again}>
