@@ -8,7 +8,7 @@ export type IconProps = KubaiIconProps
 
 /** Meaningful marks: layered colour, motion follows the button/row. */
 function mark(Component: KubaiIconComponent): KubaiIconComponent {
-  const Icon = forwardRef<SVGSVGElement, KubaiIconProps>((props, ref) => <Component ref={ref} trigger="parent" {...props} />)
+  const Icon = forwardRef<SVGSVGElement, KubaiIconProps>((props, ref) => <Component ref={ref} trigger="parent" variant="color" defaultActive {...props} />)
   Icon.displayName = Component.displayName
   return Icon as KubaiIconComponent
 }
@@ -31,6 +31,7 @@ export const KeyRound = mark(Meaning.KeyRound)
 export const ImagePlus = mark(Meaning.ImagePlus)
 export const FileAudio = mark(Meaning.FileAudio)
 export const FileVideo = mark(Meaning.FileVideo)
+export const File = mark(Meaning.File)
 
 export const Sun = control(Line.Sun)
 export const Moon = control(Line.Moon)

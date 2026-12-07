@@ -65,7 +65,7 @@ export function AudioPlayer({ src, className, cover = false }: { src: string; cl
   if (cover) {
     return (
       <div className={cn('relative flex aspect-square flex-col justify-between overflow-hidden bg-[linear-gradient(155deg,var(--secondary),var(--muted))] p-3', className)}>
-        <AudioWaveform size={64} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-muted-foreground/25" strokeWidth={1.2} />
+        <AudioWaveform size={28} className="text-muted-foreground/35" strokeWidth={1.2} />
         <span />
         <div className="flex justify-center">{play}</div>
         <div>

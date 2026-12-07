@@ -25,6 +25,7 @@ export function Shell() {
                 key={kind}
                 to={meta.path}
                 end={meta.path === '/'}
+                data-kubai-trigger
                 className={({ isActive }) =>
                   cn(
                     'flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
@@ -32,15 +33,15 @@ export function Shell() {
                   )
                 }
               >
-                <meta.icon size={17} />
+                <meta.icon size={17} color={meta.color} />
                 {meta.label}
               </NavLink>
             ))}
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
-            <NavLink to={HISTORY_META.path} className="icon-btn hidden data-kubai-trigger md:inline-grid" aria-label="历史">
-              <HISTORY_META.icon size={18} />
+            <NavLink to={HISTORY_META.path} data-kubai-trigger className="icon-btn hidden md:inline-grid" aria-label="历史">
+              <HISTORY_META.icon size={18} color={HISTORY_META.color} />
             </NavLink>
             <ThemeMenu />
           </div>
@@ -58,9 +59,10 @@ export function Shell() {
               key={key}
               to={meta.path}
               end={meta.path === '/'}
+              data-kubai-trigger
               className={({ isActive }) => cn('flex w-16 flex-col items-center justify-center gap-0.5 text-[11px]', isActive ? 'text-foreground' : 'text-muted-foreground')}
             >
-              <meta.icon size={20} />
+              <meta.icon size={20} color={meta.color} />
               {meta.label}
             </NavLink>
           ))}

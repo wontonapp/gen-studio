@@ -7,16 +7,17 @@ export interface KindMeta {
   path: string
   icon: IconComponent
   title: string
+  color: string
 }
 
 export const KIND_META: Record<JobKind, KindMeta> = {
-  image: { label: '图片', path: '/', icon: Image, title: '做一张图' },
-  video: { label: '视频', path: '/video', icon: Clapperboard, title: '做一段视频' },
-  music: { label: '音乐', path: '/music', icon: Music, title: '做一首音乐' },
-  upscale: { label: '放大', path: '/upscale', icon: Maximize, title: '让画质变清晰' }
+  image: { label: '图片', path: '/', icon: Image, title: '做一张图', color: 'var(--icon-system)' },
+  video: { label: '视频', path: '/video', icon: Clapperboard, title: '做一段视频', color: 'var(--icon-time)' },
+  music: { label: '音乐', path: '/music', icon: Music, title: '做一首音乐', color: 'var(--icon-music)' },
+  upscale: { label: '放大', path: '/upscale', icon: Maximize, title: '让画质变清晰', color: 'var(--icon-chat)' }
 }
 
-export const HISTORY_META: KindMeta = { label: '历史', path: '/history', icon: History, title: '历史' }
+export const HISTORY_META: KindMeta = { label: '历史', path: '/history', icon: History, title: '历史', color: 'var(--icon-system)' }
 
 export const MODEL_NAMES: Record<string, string> = {
   'minimax-h3-image': 'H3 图片',

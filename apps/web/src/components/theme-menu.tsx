@@ -14,7 +14,7 @@ const OPTIONS: { value: ThemeChoice; label: string; Icon: typeof Sun }[] = [
 export function ThemeMenu({ className }: { className?: string }) {
   const { theme, resolved, setTheme } = useTheme()
   const [open, setOpen] = useState(false)
-  const Trigger = theme === 'system' ? Monitor : resolved === 'dark' ? Moon : Sun
+  const Trigger = resolved === 'dark' ? Moon : Sun
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {

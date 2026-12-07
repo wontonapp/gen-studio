@@ -7,7 +7,7 @@ import type { GenJob } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { AudioPlayer } from './audio-player'
 import { Button, IconButton, Spinner } from './button'
-import { ArrowLeft, Download, Maximize, MoreHorizontal, Play, RotateCcw, Trash, X } from './icons'
+import { ArrowLeft, Download, File, Maximize, MoreHorizontal, Play, RotateCcw, Trash, X } from './icons'
 import { Confirm, Lightbox } from './overlays'
 
 function headline(job: GenJob): string {
@@ -29,7 +29,7 @@ export function JobCard({ job }: { job: GenJob }) {
   const menuBox = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
   const title = headline(job)
-  const active = job.status === 'queued' || job.status === 'loading_model' || job.status === 'running'
+  const active = !['succeeded', 'failed', 'cancelled'].includes(job.status)
   const output = job.outputs[0]
   const downloadUrl = output === undefined ? '' : `${output.url}${output.url.includes('?') ? '&' : '?'}download=1`
 
@@ -76,9 +76,11 @@ export function JobCard({ job }: { job: GenJob }) {
               ? job.queuePosition !== undefined && job.queuePosition > 0
                 ? `排在第 ${job.queuePosition} 位${job.estimatedWaitSec === undefined ? '' : `，约 ${job.estimatedWaitSec} 秒`}`
                 : '正在排队'
-              : job.status === 'loading_model'
+              : job.status === 'loading_model' || job.status === 'assigned'
                 ? '正在准备'
-                : `${job.stageMessage ?? '正在生成'} ${Math.round(job.progress * 100)}%`}
+                : job.status === 'cancelling'
+                  ? '正在取消'
+                  : `${job.stageMessage ?? '正在生成'} ${Math.round(job.progress * 100)}%`}
           </span>
           <span className="text-seal animate-breathe">●</span>
         </div>
@@ -128,8 +130,13 @@ export function JobCard({ job }: { job: GenJob }) {
                 <Play size={13} />
               </span>
             </button>
-          ) : (
+          ) : output.mime.startsWith('audio/') ? (
             <AudioPlayer src={output.url} cover />
+          ) : (
+            <a href={downloadUrl} download className="grid aspect-square w-full place-items-center content-center gap-2 bg-secondary text-muted-foreground">
+              <File size={48} />
+              <span className="text-xs">文本结果</span>
+            </a>
           )}
         </div>
       ) : null}

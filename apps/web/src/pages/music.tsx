@@ -87,7 +87,14 @@ export function MusicPage() {
           </>
         }
       >
-        <Switch checked={instrumental} onChange={setInstrumental} label="纯音乐，不要人声" disabled={busy} />
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <Switch checked={instrumental} onChange={setInstrumental} label="纯音乐，不要人声" disabled={busy} />
+          {!instrumental && !writeLyrics ? (
+            <button type="button" onClick={() => setWriteLyrics(true)} className="chip ml-auto h-8 shrink-0">
+              <Plus size={13} />自己写歌词
+            </button>
+          ) : null}
+        </div>
         {!instrumental ? (
           writeLyrics ? (
             <Field label="歌词">
@@ -100,11 +107,7 @@ export function MusicPage() {
                 ) : null}
               </div>
             </Field>
-          ) : (
-            <button type="button" onClick={() => setWriteLyrics(true)} className="chip h-8 self-start">
-              <Plus size={13} />自己写歌词
-            </button>
-          )
+          ) : null
         ) : null}
         <Field label="时长">
           <select className="field" value={duration} onChange={(event) => setDuration(Number(event.target.value))} disabled={busy}>

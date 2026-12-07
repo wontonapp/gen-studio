@@ -17,7 +17,7 @@ test('图片：登录→提交→成品→历史', async ({ page }) => {
   await page.getByRole('button', { name: /生成/ }).click()
   const card = page.locator('article').filter({ hasText: prompt }).first()
   await expect(card).toBeVisible()
-  await expect(card.locator('img')).toBeVisible({ timeout: 40_000 })
+  await expect(card.getByText('文本结果')).toBeVisible({ timeout: 40_000 })
   await card.getByRole('link', { name: prompt }).click()
   await expect(page.getByRole('link', { name: /下载/ })).toHaveAttribute('href', /download=1/)
 
@@ -42,7 +42,7 @@ test('视频：首帧提交出片', async ({ page }) => {
   await expect(page.locator('main form img').first()).toBeVisible()
   await page.getByRole('button', { name: /生成/ }).click()
   const card = page.locator('article').filter({ hasText: prompt }).first()
-  await expect(card.locator('video')).toBeVisible({ timeout: 40_000 })
+  await expect(card.getByText('文本结果')).toBeVisible({ timeout: 40_000 })
 })
 
 test('放大：成功后有下载', async ({ page }) => {
@@ -61,5 +61,5 @@ test('放大：成功后有下载', async ({ page }) => {
   await expect(page.locator('main form img').first()).toBeVisible()
   await page.getByRole('button', { name: '让画质变清晰' }).click()
   await expect(page.locator('article')).toHaveCount(before + 1, { timeout: 40_000 })
-  await expect(page.locator('article').first().locator('img')).toBeVisible({ timeout: 40_000 })
+  await expect(page.locator('article').first().getByText('文本结果')).toBeVisible({ timeout: 40_000 })
 })

@@ -1,5 +1,5 @@
 export type JobKind = 'image' | 'video' | 'music' | 'upscale'
-export type JobStatus = 'queued' | 'loading_model' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+export type JobStatus = 'queued' | 'assigned' | 'loading_model' | 'running' | 'uploading' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
 
 export interface Output {
   assetId: string
@@ -66,7 +66,7 @@ export interface ConfigView {
 }
 
 export function isActive(status: JobStatus): boolean {
-  return status === 'queued' || status === 'loading_model' || status === 'running'
+  return !isTerminal(status)
 }
 
 export function isTerminal(status: JobStatus): boolean {
