@@ -123,12 +123,18 @@ async def download(url: str, dest: Path) -> Path:
         raise ValueError(f"素材域名没有地址：{host}")
     resolved: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
     for address in addresses:
-        if isinstance(address, ipaddress.IPv6Address) and (address.ipv4_mapped is not None or address in ipaddress.ip_network("64:ff9b::/96") or address in ipaddress.ip_network("::ffff:0:0/96") or address in ipaddress.ip_network("::/96")):
-            address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
-        if address.is_link_local:
-            raise ValueError(f"素材地址是链路本地：{host} → {address}")
-        if not allowed and not address.is_global:
-            raise ValueError(f"素材地址解析到内网：{host} → {address}")
+        check: ipaddress.IPv4Address | ipaddress.IPv6Address = address
+        if isinstance(address, ipaddress.IPv6Address) and (
+            address.ipv4_mapped is not None
+            or address in ipaddress.ip_network("64:ff9b::/96")
+            or address in ipaddress.ip_network("::ffff:0:0:0/96")
+            or (address in ipaddress.ip_network("::/96") and address != ipaddress.IPv6Address("::1"))
+        ):
+            check = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+        if check.is_link_local:
+            raise ValueError(f"素材地址是链路本地：{host} → {check}")
+        if not allowed and not check.is_global:
+            raise ValueError(f"素材地址解析到内网：{host} → {check}")
         resolved.append(address)
     return await _fetch(url, dest, str(resolved[0]), host, port)
 
@@ -136,10 +142,12 @@ async def download(url: str, dest: Path) -> Path:
 async def _fetch(url: str, dest: Path, address: str, host: str, port: int) -> Path:
     parsed = urlsplit(url)
     netloc = f"[{address}]" if ":" in address else address
-    if port not in (80, 443):
+    default_port = 443 if parsed.scheme == "https" else 80
+    if port != default_port:
         netloc += f":{port}"
     target = parsed._replace(netloc=netloc).geturl()
-    headers = {"host": host if port in (80, 443) else f"{host}:{port}"}
+    host_header = f"[{host}]" if ":" in host else host
+    headers = {"host": host_header if port == default_port else f"{host_header}:{port}"}
     extension = {"sni_hostname": host} if parsed.scheme == "https" else {}
     limit = int(os.environ.get("MAX_ASSET_BYTES", str(200 * 1024 * 1024)))
     try:

@@ -151,6 +151,7 @@ async def test_download_fallback_without_allowlist(tmp_path, monkeypatch):
     for blocked in (
         "http:///x",
         "http://[::ffff:127.0.0.1]/x",
+        "http://[::ffff:0:127.0.0.1]/x",
         "http://169.254.43518/",
         "http://[fd00:ec2:0:0:0:0:0:254]/x",
         "http://metadata.google.internal./x",
@@ -173,16 +174,83 @@ async def test_download_pins_first_resolution(tmp_path, monkeypatch):
 
     seen: dict = {}
 
-    async def fake_fetch(url, dest, address, host, port):
-        seen.update(url=url, address=address, host=host, port=port)
-        dest.write_bytes(b"ok")
-        return dest
+    class Response:
+        status_code = 200
+        is_redirect = False
+
+        def raise_for_status(self):
+            pass
+
+        async def aiter_bytes(self):
+            yield b"ok"
+
+    class Stream:
+        async def __aenter__(self):
+            return Response()
+
+        async def __aexit__(self, *args):
+            pass
+
+    class Client:
+        def __init__(self, **kwargs):
+            seen["trust_env"] = kwargs.get("trust_env")
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        def stream(self, method, url, headers, extensions):
+            seen.update(method=method, url=url, headers=headers, extensions=extensions)
+            return Stream()
 
     monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", lookup)
-    monkeypatch.setattr("runner.server._fetch", fake_fetch)
-    await download("http://rebind.example/a.png", tmp_path / "a.png")
+    monkeypatch.setattr("runner.server.httpx.AsyncClient", Client)
+    await download("https://rebind.example/a.png", tmp_path / "a.png")
     assert calls == 1
-    assert seen == {"url": "http://rebind.example/a.png", "address": "93.184.216.34", "host": "rebind.example", "port": 80}
+    assert seen["trust_env"] is False
+    assert seen["url"].startswith("https://93.184.216.34/")
+    assert seen["headers"]["host"] == "rebind.example"
+    assert seen["extensions"] == {"sni_hostname": "rebind.example"}
+    assert (tmp_path / "a.png").read_bytes() == b"ok"
+
+
+@pytest.mark.asyncio
+async def test_download_ipv6_localhost_keeps_ipv6(tmp_path, monkeypatch):
+    received: dict = {}
+
+    async def handler(reader, writer):
+        received["line"] = (await reader.readline()).decode()
+        while True:
+            line = (await reader.readline()).decode()
+            if line == "\r\n":
+                break
+            if line.lower().startswith("host:"):
+                received["host"] = line.split(":", 1)[1].strip()
+        writer.write(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(handler, "::1", 0)
+    port = server.sockets[0].getsockname()[1]
+    monkeypatch.setenv("ALLOWED_ASSET_ORIGINS", f"http://[::1]:{port},http://localhost:{port}")
+
+    async def lookup(host, port, **kwargs):
+        return [(10, 1, 6, "", ("::1", port))]
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", lookup)
+    try:
+        await download(f"http://[::1]:{port}/x", tmp_path / "x")
+        assert received["host"] == f"[::1]:{port}"
+        await download(f"http://localhost:{port}/y", tmp_path / "y")
+        assert received["host"] == f"localhost:{port}"
+    finally:
+        server.close()
+        await server.wait_closed()
+    assert received["line"].startswith("GET /y ")
+    assert (tmp_path / "x").read_bytes() == b"ok"
+    assert (tmp_path / "y").read_bytes() == b"ok"
 
 
 @pytest.mark.asyncio
