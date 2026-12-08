@@ -68,6 +68,8 @@ jobs:
       - if: steps.present.outcome == 'success'
         run: pip install -r runners/common/requirements.txt pytest pytest-asyncio aiohttp pillow
       - if: steps.present.outcome == 'success'
+        run: pip install ruff && ruff check runners
+      - if: steps.present.outcome == 'success'
         run: python -m pytest runners/tests -q
 
   images:
