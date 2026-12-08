@@ -404,7 +404,9 @@ export class JobsService {
         job = this.#db.job(id)
       } catch (error) {
         if (this.#stopped) return
+        failures += 1
         console.error('poll job', id, error)
+        this.#timers.set(id, setTimeout(() => void tick(), failures > POLL_FAILURES ? 5_000 : 1_000))
         return
       }
       if (job === undefined || !isActive(job.status)) return
@@ -430,8 +432,17 @@ export class JobsService {
         }
       }
       if (this.#stopped) return
-      const current = this.#db.job(id)
-      if (!this.#stopped && current !== undefined && isActive(current.status)) this.#timers.set(id, setTimeout(() => void tick(), 1_000))
+      let current: JobRow | undefined
+      try {
+        current = this.#db.job(id)
+      } catch (error) {
+        if (this.#stopped) return
+        failures += 1
+        console.error('poll job', id, error)
+        this.#timers.set(id, setTimeout(() => void tick(), failures > POLL_FAILURES ? 5_000 : 1_000))
+        return
+      }
+      if (current !== undefined && isActive(current.status)) this.#timers.set(id, setTimeout(() => void tick(), 1_000))
     }
     this.#timers.set(id, setTimeout(() => void tick(), 300))
   }

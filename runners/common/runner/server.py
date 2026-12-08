@@ -5,6 +5,7 @@ import asyncio
 import ipaddress
 import os
 import re
+import socket
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -88,22 +89,36 @@ def artifact_root() -> Path:
 
 async def download(url: str, dest: Path) -> Path:
     parsed = urlsplit(url)
-    host = parsed.hostname or ""
+    host = (parsed.hostname or "").rstrip(".").lower()
     allowed = [entry.strip().rstrip("/") for entry in os.environ.get("ALLOWED_ASSET_ORIGINS", "").split(",") if entry.strip()]
     if parsed.scheme not in ("http", "https"):
         raise ValueError(f"素材地址协议不对：{parsed.scheme or '空'}")
-    metadata = host == "metadata.google.internal" or host == "fd00:ec2::254"
-    if metadata or parsed.port == 8188:
+    if host == "":
+        raise ValueError("素材地址没有主机名")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    if host == "metadata.google.internal" or port == 8188:
         raise ValueError(f"素材地址不允许：{host}")
-    try:
-        address = ipaddress.ip_address(host)
-        if address.is_link_local:
-            raise ValueError(f"素材地址是链路本地：{host}")
-    except ValueError as error:
-        if "素材地址" in str(error):
-            raise
-    if allowed and not any(url.startswith(prefix + "/") for prefix in allowed):
+    if allowed:
+        for prefix in allowed:
+            origin = urlsplit(prefix)
+            if origin.scheme == parsed.scheme and (origin.hostname or "").rstrip(".").lower() == host and (origin.port or (443 if origin.scheme == "https" else 80)) == port:
+                return await _fetch(url, dest)
         raise ValueError(f"素材地址不在允许范围：{url.split('?')[0]}")
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        addresses = [ipaddress.ip_address(info[4][0].split("%", 1)[0]) for info in infos]
+    for address in addresses:
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
+        if not address.is_global:
+            raise ValueError(f"素材地址解析到内网：{host} → {address}")
+    return await _fetch(url, dest)
+    return await _fetch(url, dest)
+
+
+async def _fetch(url: str, dest: Path) -> Path:
     limit = int(os.environ.get("MAX_ASSET_BYTES", str(200 * 1024 * 1024)))
     try:
         async with httpx.AsyncClient(timeout=180, follow_redirects=False) as client, client.stream("GET", url) as response:

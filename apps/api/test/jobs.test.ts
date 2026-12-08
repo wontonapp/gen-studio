@@ -184,3 +184,23 @@ test('轮询瞬断不误杀，恢复后继续完成', async (t) => {
   const done = await waitStatus(harness, job.id, ['succeeded'], 30_000)
   assert.equal(done.status, 'succeeded')
 })
+
+test('轮询首次读库瞬时失败后继续调度', async (t) => {
+  const harness = await setup()
+  t.after(harness.close)
+  const response = await json(harness, 'POST', '/v1/images/generations', { prompt: '库抖' }, { ...auth(), prefer: 'respond-async' })
+  const job = (await response.json()) as { id: string }
+  const db = harness.studio.db
+  const original = db.job.bind(db)
+  let armed = false
+  db.job = (id: string) => {
+    if (armed) {
+      armed = false
+      throw new Error('SQLITE_BUSY')
+    }
+    return original(id)
+  }
+  armed = true
+  const done = await waitStatus(harness, job.id, ['succeeded'], 30_000)
+  assert.equal(done.status, 'succeeded')
+})

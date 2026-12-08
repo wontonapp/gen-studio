@@ -138,3 +138,23 @@ async def test_unload_surfaces_free_error(comfy):
     comfy.fail_free = True
     with pytest.raises(ComfyUnavailable):
         await client.free()
+
+
+@pytest.mark.asyncio
+async def test_download_fallback_without_allowlist(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALLOWED_ASSET_ORIGINS", raising=False)
+
+    async def lookup(host, port, **kwargs):
+        return [(2, 1, 6, "", ("192.0.2.10", port))]
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", lookup)
+    for blocked in (
+        "http:///x",
+        "http://[::ffff:127.0.0.1]/x",
+        "http://169.254.43518/",
+        "http://[fd00:ec2:0:0:0:0:0:254]/x",
+        "http://metadata.google.internal./x",
+        "http://internal.test/x",
+    ):
+        with pytest.raises(ValueError):
+            await download(blocked, tmp_path / "z.png")

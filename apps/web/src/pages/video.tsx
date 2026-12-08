@@ -40,6 +40,7 @@ export function VideoPage() {
   })
 
   const submit = async (): Promise<void> => {
+    if (busy) return
     setError(null)
     if (mode === 'fl2va' && first.items.length === 0) {
       setError('先放一张首帧图')

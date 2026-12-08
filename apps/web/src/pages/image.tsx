@@ -44,6 +44,7 @@ export function ImagePage() {
   })
 
   const submit = async (): Promise<void> => {
+    if (busy) return
     setBusy(true)
     setError(null)
     try {

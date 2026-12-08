@@ -98,7 +98,7 @@ class FakeComfy:
 
 
 @pytest.fixture
-async def comfy(tmp_path):
+async def comfy(tmp_path, monkeypatch):
     server = FakeComfy()
     server.upload_dir = tmp_path / "uploads"
     app = web.Application()
@@ -119,14 +119,9 @@ async def comfy(tmp_path):
     await site.start()
     port = site._server.sockets[0].getsockname()[1]
     server.url = f"http://127.0.0.1:{port}"
+    monkeypatch.setenv("ALLOWED_ASSET_ORIGINS", server.url)
     yield server
     await runner.cleanup()
-
-
-@pytest.fixture(autouse=True)
-def clean_uploads(tmp_path):
-    (tmp_path / "repo-uploads").mkdir(exist_ok=True)
-    yield
 
 
 def api_graph(name: str) -> dict:
