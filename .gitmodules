@@ -1,0 +1,3 @@
+[submodule "vendor/vram-dispatch"]
+	path = vendor/vram-dispatch
+	url = https://github.com/wontonapp/vram-dispatch.git

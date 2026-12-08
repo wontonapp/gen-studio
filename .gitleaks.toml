@@ -1,0 +1,20 @@
+# 只放行开发示例和测试夹具里的固定值。
+[extend]
+useDefault = true
+
+[[allowlists]]
+paths = ['''^apps/api/test/support/harness\.ts$''']
+regexes = [
+  '''6b2e9f4a7c1d8e5b3a0f6c9d2e7b4a1f''',
+  '''4a8f2c6e9d1b7f3a5c0e8d2b6a4f9c1e''',
+  '''3f8a1c6e9b4d7f2a5c0e8d3b6a1f9c4e7d2b5a8f0c3e6b9d1a4f7c2e5b8d0a3f''',
+  '''7c1e5a9d2b8f4c6e93a0d1b7e5c2f8a4''',
+  '''9d4b2f7a6c1e8d3b5a0f9c4e2d7b1a6f''',
+  '''2e6c9a4f1b8d5e7a3c0f2b6d9e4a1c8f''',
+  '''test-token-1234''',
+  '''bob-token-1234''',
+  '''service-token-1234''',
+  '''dispatch-(api|worker)-token-123456''',
+  '''webhook-secret-for-tests-1234''',
+  '''sign-secret-for-tests-12345678''',
+]

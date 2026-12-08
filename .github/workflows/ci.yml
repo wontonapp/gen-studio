@@ -1,0 +1,136 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: FedericoCarboni/setup-ffmpeg@v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r vendor/vram-dispatch/fake-worker/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix vendor/vram-dispatch/control-plane
+      - run: npm run build --prefix vendor/vram-dispatch/control-plane
+      - run: npx oxlint apps/api/src apps/api/test
+      - run: npm run typecheck --workspace @gen-studio/api
+      - run: npm test --workspace @gen-studio/api
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: present
+        run: test -d apps/web/src
+        continue-on-error: true
+      - if: steps.present.outcome == 'success'
+        run: npx oxlint apps/web/src
+      - if: steps.present.outcome == 'success'
+        run: npm run typecheck --workspace @gen-studio/web
+      - if: steps.present.outcome == 'success'
+        run: npm test --workspace @gen-studio/web
+      - if: steps.present.outcome == 'success'
+        run: npm run build --workspace @gen-studio/web
+
+  runners:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: present
+        run: test -d runners/tests
+        continue-on-error: true
+      - if: steps.present.outcome == 'success'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - if: steps.present.outcome == 'success'
+        run: pip install -r runners/common/requirements.txt pytest pytest-asyncio aiohttp pillow
+      - if: steps.present.outcome == 'success'
+        run: python -m pytest runners/tests -q
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - id: web
+        run: test -d apps/web/src
+        continue-on-error: true
+      - id: runner
+        run: test -f runners/fake/Dockerfile
+        continue-on-error: true
+      - run: docker build -f apps/api/Dockerfile -t gen-studio-api .
+      - if: steps.web.outcome == 'success'
+        run: docker build -f apps/web/Dockerfile -t gen-studio-web .
+      - run: docker build -f vendor/vram-dispatch/Dockerfile.control -t gen-studio-dispatch vendor/vram-dispatch
+      - if: steps.runner.outcome == 'success'
+        run: docker build -f runners/fake/Dockerfile -t gen-studio-fake-runner .
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - id: present
+        run: test -d apps/web/src && test -f vendor/vram-dispatch/Dockerfile.control
+        continue-on-error: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.present.outcome == 'success'
+        run: npm ci
+      - if: steps.present.outcome == 'success'
+        run: npx playwright install --with-deps chromium
+      - if: steps.present.outcome == 'success'
+        name: start fake stack
+        run: |
+          cp .env.example .env
+          sed -i 's/^AUTH_TOKENS=.*/AUTH_TOKENS=ci-token-1234/' .env
+          sed -i 's/^SIGN_SECRET=.*/SIGN_SECRET=ci-sign-secret-123456789012345678901234/' .env
+          sed -i 's/^PUBLIC_BASE_URL=.*/PUBLIC_BASE_URL=http:\/\/localhost:3721/' .env
+          sed -i 's/^DISPATCH_TOKEN=.*/DISPATCH_TOKEN=ci-dispatch-token-1234/' .env
+          sed -i 's/^WORKER_TOKEN=.*/WORKER_TOKEN=ci-worker-token-1234/' .env
+          docker compose --profile fake up -d --build
+          for _ in $(seq 1 90); do curl -sf http://localhost:3720/healthz && exit 0; sleep 2; done
+          docker compose logs; exit 1
+      - if: steps.present.outcome == 'success'
+        run: npx playwright test
+      - if: failure() && steps.present.outcome == 'success'
+        run: docker compose --profile fake logs
+      - if: always() && steps.present.outcome == 'success'
+        run: docker compose --profile fake down -v
+
+  leak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash scripts/leak-check.sh
+      - run: bash scripts/leak-history.sh
+      - run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:latest detect --source . --redact -v

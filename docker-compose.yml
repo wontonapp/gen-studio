@@ -1,0 +1,140 @@
+name: gen-studio
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: [.env]
+    environment:
+      DATA_DIR: /data
+      HOST: 0.0.0.0
+      PORT: "3720"
+    ports:
+      - "${API_PORT:-3720}:3720"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3720/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3721}:80"
+    restart: unless-stopped
+
+  fake-dispatch:
+    profiles: [fake]
+    build:
+      context: ./vendor/vram-dispatch
+      dockerfile: Dockerfile.control
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3730"
+      API_TOKEN: "${DISPATCH_TOKEN}"
+      WORKER_TOKEN: "${WORKER_TOKEN}"
+      DB_PATH: /data/dispatch.db
+      ARTIFACTS_DIR: /data/artifacts
+      SCHEDULER_TICK_MS: "${DISPATCH_TICK_MS:-700}"
+    ports:
+      - "${DISPATCH_PORT:-3730}:3730"
+    restart: unless-stopped
+
+  fake-worker:
+    profiles: [fake]
+    build:
+      context: ./vendor/vram-dispatch
+      dockerfile: Dockerfile.fake
+    environment:
+      CONTROL_PLANE_URL: http://fake-dispatch:3730
+      WORKER_TOKEN: "${WORKER_TOKEN}"
+      FAKE_NAME: fake-worker
+      FAKE_JOB_SEC: "1.5"
+      FAKE_MODELS: '[{"modelKey":"minimax-h3-image","needMib":1000,"policy":"ephemeral"},{"modelKey":"minimax-h3-fl2va","needMib":1000,"policy":"ephemeral"},{"modelKey":"minimax-h3-ref2va","needMib":1000,"policy":"ephemeral"},{"modelKey":"minimax-music3","needMib":1000,"policy":"ephemeral"},{"modelKey":"seedvr2","needMib":1000,"policy":"ephemeral"}]'
+    depends_on:
+      - fake-dispatch
+    restart: unless-stopped
+
+  runner-h3-image:
+    profiles: [h3-image]
+    build:
+      context: .
+      dockerfile: runners/h3-image/Dockerfile
+    ports:
+      - "3722:3722"
+    volumes:
+      - "${MODELS_DIR:-./models}/h3-image:/comfy/models:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  runner-h3-video:
+    profiles: [h3-video]
+    build:
+      context: .
+      dockerfile: runners/h3-video/Dockerfile
+    ports:
+      - "3723:3723"
+    volumes:
+      - "${MODELS_DIR:-./models}/h3-video:/comfy/models:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  runner-music3:
+    profiles: [music3]
+    build:
+      context: .
+      dockerfile: runners/music3/Dockerfile
+    ports:
+      - "3725:3725"
+    volumes:
+      - "${MODELS_DIR:-./models}/music3:/comfy/models:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  runner-seedvr2:
+    profiles: [seedvr2]
+    build:
+      context: .
+      dockerfile: runners/seedvr2/Dockerfile
+    ports:
+      - "3726:3726"
+    volumes:
+      - "${MODELS_DIR:-./models}/seedvr2:/comfy/models:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  data:
