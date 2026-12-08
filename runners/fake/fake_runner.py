@@ -17,13 +17,13 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
 
 PORT = int(os.environ.get("FAKE_RUNNER_PORT", "3731"))
 MODELS = [entry for entry in os.environ.get("FAKE_RUNNER_MODELS", "minimax-h3-image,minimax-h3-fl2va,minimax-h3-ref2va,minimax-music3,seedvr2").split(",") if entry]
 STEP_SECONDS = float(os.environ.get("FAKE_RUNNER_STEP_SECONDS", "0.15"))
 FAIL = os.environ.get("FAKE_RUNNER_FAIL", "")
-UPLOAD_TOKEN = os.environ.get("FAKE_RUNNER_UPLOAD_TOKEN", "")
+TOKEN = os.environ.get("RUNNER_TOKEN", "")
+ARTIFACT_ROOT = Path(os.environ.get("RUNNER_ARTIFACT_DIR", "/tmp/runner-artifacts"))
 
 CANCEL = threading.Event()
 LOCK = threading.Lock()
@@ -70,22 +70,6 @@ def make_artifact(kind: str) -> tuple[str, str]:
     return str(target), "video/mp4"
 
 
-def publish(path: str, name: str, upload_target: str) -> str:
-    if upload_target.startswith("http://") or upload_target.startswith("https://"):
-        import urllib.request
-
-        data = Path(path).read_bytes()
-        request = urllib.request.Request(f"{upload_target.rstrip('/')}/{name}", data=data, method="PUT")
-        if UPLOAD_TOKEN:
-            request.add_header("x-worker-token", UPLOAD_TOKEN)
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return response.headers.get("x-artifact-url", f"{upload_target.rstrip('/')}/{name}")
-    directory = Path(upload_target)
-    directory.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(path, directory / name)
-    return f"file://{directory / name}"
-
-
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -104,15 +88,25 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("content-length", "0"))
         return json.loads(self.rfile.read(length) or b"{}")
 
+    def allowed(self) -> bool:
+        if TOKEN == "" or self.path == "/healthz" or self.headers.get("x-runner-token") == TOKEN:
+            return True
+        self.json(401, {"error": {"code": "unauthorized", "message": "runner 令牌不对"}})
+        return False
+
     def do_GET(self) -> None:
+        if not self.allowed():
+            return
         if self.path == "/runner/info":
-            self.json(200, {"models": [{"model_key": model, "need_mib": 1000, "runtime_headroom_mib": 1500, "load_sec_est": 5, "policy": "ephemeral"} for model in MODELS]})
+            self.json(200, {"models": [{"modelKey": model, "needMib": 1000, "runtimeHeadroomMib": 1500, "loadSecEst": 5, "policy": "ephemeral"} for model in MODELS]})
         elif self.path == "/healthz":
             self.json(200, {"ok": True, "running": BUSY["job"]})
         else:
             self.json(404, {"error": "not found"})
 
     def do_POST(self) -> None:
+        if not self.allowed():
+            return
         if self.path == "/runner/load":
             self.body()
             self.json(200, {"ok": True})
@@ -124,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/runner/interrupt":
             body = self.body()
             CANCEL.set()
-            self.json(200, {"interrupted": body.get("job_id"), "running": BUSY["job"]})
+            self.json(200, {"interrupted": body.get("jobId"), "running": BUSY["job"]})
             return
         if self.path == "/runner/run":
             body = self.body()
@@ -133,10 +127,9 @@ class Handler(BaseHTTPRequestHandler):
         self.json(404, {"error": "not found"})
 
     def stream_run(self, body: dict) -> None:
-        job_id = body.get("job_id", str(uuid.uuid4()))
-        model = body.get("model_key", MODELS[0] if MODELS else "")
+        job_id = body.get("jobId", str(uuid.uuid4()))
+        model = body.get("modelKey", MODELS[0] if MODELS else "")
         job_input = body.get("input", {})
-        upload_target = body.get("upload_target", "")
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("cache-control", "no-cache")
@@ -149,6 +142,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 return True
             except (BrokenPipeError, ConnectionResetError):
+                CANCEL.set()
                 return False
 
         CANCEL.clear()
@@ -162,30 +156,28 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     BUSY["job"] = None
                 return
-            emit("progress", {"stage": "running", "progress": 0.05 + step * 0.2, "step": step, "total_steps": 4, "eta_sec": int((4 - step) * STEP_SECONDS), "message": f"第 {step} 步"})
+            emit("progress", {"stage": "running", "progress": 0.05 + step * 0.2, "step": step, "totalSteps": 4, "etaSec": int((4 - step) * STEP_SECONDS), "message": f"第 {step} 步"})
         if FAIL:
-            emit("error", {"error_code": FAIL, "retryable": FAIL in {"worker_lost", "vram_preempted", "runner_crashed"}, "message": f"模拟失败：{FAIL}"})
+            emit("error", {"code": FAIL, "retryable": FAIL in {"worker_lost", "vram_preempted", "runner_crashed"}, "message": f"模拟失败：{FAIL}"})
             with LOCK:
                 BUSY["job"] = None
             return
         kind = artifact_kind(model, job_input)
         path, mime = make_artifact(kind)
         name = Path(path).name
-        try:
-            url = publish(path, name, upload_target) if upload_target else ""
-        except Exception as error:  # noqa: BLE001 - surfaced to the worker
-            emit("error", {"error_code": "transient_network", "retryable": True, "message": f"上传失败：{error}"})
-            with LOCK:
-                BUSY["job"] = None
-            return
-        size = Path(path).stat().st_size
+        directory = ARTIFACT_ROOT / job_id
+        shutil.rmtree(directory, ignore_errors=True)
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / name
+        shutil.move(path, target)
         shutil.rmtree(Path(path).parent, ignore_errors=True)
-        emit("done", {"status": "succeeded", "artifacts": [{"name": name, "mime": mime, "bytes": size, "url": url}]})
+        emit("artifact", {"name": name, "mime": mime, "path": str(target)})
+        emit("done", {})
         with LOCK:
             BUSY["job"] = None
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer((os.environ.get("FAKE_RUNNER_HOST", "0.0.0.0"), PORT), Handler)
+    server = ThreadingHTTPServer((os.environ.get("FAKE_RUNNER_HOST", "127.0.0.1"), PORT), Handler)
     print(f"fake runner on http://127.0.0.1:{PORT} models={','.join(MODELS)}", flush=True)
     server.serve_forever()

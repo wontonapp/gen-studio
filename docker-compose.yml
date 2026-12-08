@@ -70,9 +70,13 @@ services:
       context: .
       dockerfile: runners/h3-image/Dockerfile
     ports:
-      - "3722:3722"
+      - "127.0.0.1:3722:3722"
+    environment:
+      RUNNER_ARTIFACT_DIR: /runner-artifacts
+      ALLOWED_ASSET_ORIGINS: "${INTERNAL_BASE_URL:-http://api:3720}"
     volumes:
       - "${MODELS_DIR:-./models}/h3-image:/comfy/models:ro"
+      - "${RUNNER_ARTIFACTS_DIR:-./data/runner-artifacts}:/runner-artifacts"
     deploy:
       resources:
         reservations:
@@ -88,9 +92,13 @@ services:
       context: .
       dockerfile: runners/h3-video/Dockerfile
     ports:
-      - "3723:3723"
+      - "127.0.0.1:3723:3723"
+    environment:
+      RUNNER_ARTIFACT_DIR: /runner-artifacts
+      ALLOWED_ASSET_ORIGINS: "${INTERNAL_BASE_URL:-http://api:3720}"
     volumes:
       - "${MODELS_DIR:-./models}/h3-video:/comfy/models:ro"
+      - "${RUNNER_ARTIFACTS_DIR:-./data/runner-artifacts}:/runner-artifacts"
     deploy:
       resources:
         reservations:
@@ -106,9 +114,13 @@ services:
       context: .
       dockerfile: runners/music3/Dockerfile
     ports:
-      - "3725:3725"
+      - "127.0.0.1:3725:3725"
+    environment:
+      RUNNER_ARTIFACT_DIR: /runner-artifacts
+      ALLOWED_ASSET_ORIGINS: "${INTERNAL_BASE_URL:-http://api:3720}"
     volumes:
       - "${MODELS_DIR:-./models}/music3:/comfy/models:ro"
+      - "${RUNNER_ARTIFACTS_DIR:-./data/runner-artifacts}:/runner-artifacts"
     deploy:
       resources:
         reservations:
@@ -124,9 +136,13 @@ services:
       context: .
       dockerfile: runners/seedvr2/Dockerfile
     ports:
-      - "3726:3726"
+      - "127.0.0.1:3726:3726"
+    environment:
+      RUNNER_ARTIFACT_DIR: /runner-artifacts
+      ALLOWED_ASSET_ORIGINS: "${INTERNAL_BASE_URL:-http://api:3720}"
     volumes:
       - "${MODELS_DIR:-./models}/seedvr2:/comfy/models:ro"
+      - "${RUNNER_ARTIFACTS_DIR:-./data/runner-artifacts}:/runner-artifacts"
     deploy:
       resources:
         reservations:

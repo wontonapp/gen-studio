@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from runner.base import ComfyRunner, make_client, serve
-from runner.server import RunRequest, RunnerModel
+from runner.server import RunnerModel, RunRequest
 from runner.workflow import find, find_all, put
 
 MODEL = RunnerModel(model_key="seedvr2", need_mib=9000, runtime_headroom_mib=1500, load_sec_est=30, policy="ephemeral")
@@ -21,10 +21,8 @@ class SeedVR2(ComfyRunner):
         url = str(request.input.get("input_url", ""))
         if url == "":
             raise ValueError("要放大的素材没给")
-        source = Path(url.split("?")[0])
-        suffix = source.suffix or ".png"
-        path = await self.fetch(url, work / (source.name if source.suffix != "" else f"input{suffix}"))
-        name = await self.client.upload(path)
+        mime = str(request.input.get("input_mime", "image/png"))
+        name = await self.fetch_upload(url, work, f"{request.job_id}-input", mime)
 
         loader = (find_all(graph, "LoadImage") or find_all(graph, "LoadVideo"))
         if not loader:
@@ -39,12 +37,14 @@ class SeedVR2(ComfyRunner):
 
         scale = 2 if int(request.input.get("scale", 2)) not in (2, 4) else int(request.input.get("scale", 2))
         for resize in find_all(graph, "ResizeImageMaskNode"):
-            if "resize_type.multiplier" in resize["inputs"]:
-                put(resize, "resize_type.multiplier", scale)
+            resize["inputs"]["resize_type"] = "scale by multiplier"
+            resize["inputs"].setdefault("scale_method", "lanczos")
+            resize["inputs"]["resize_type.multiplier"] = scale
         sampler = find(graph, "KSampler")
         if "seed" in sampler["inputs"]:
             put(sampler, "seed", 42)
-        saver = find(graph, "SaveImage") if "SaveImage" in str(graph) else None
+        images = find_all(graph, "SaveImage")
+        saver = images[0] if images else None
         if saver is not None and "filename_prefix" in saver["inputs"]:
             put(saver, "filename_prefix", f"gen-studio/{request.job_id}")
         for video in find_all(graph, "SaveVideo"):

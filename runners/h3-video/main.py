@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 from typing import Any
 
 from runner.base import ComfyRunner, make_client, serve
-from runner.server import RunRequest, RunnerModel
+from runner.server import RunnerModel, RunRequest
 from runner.workflow import find, images, put
 
 MODELS = [
@@ -24,7 +25,7 @@ class H3Video(ComfyRunner):
         width = int(request.input.get("width", 1344))
         height = int(request.input.get("height", 768))
         frames = int(request.input.get("frames", 149))
-        seed = int(request.input.get("seed", 0))
+        seed = int(request.input.get("seed", secrets.randbelow(2**32)))
         if request.model_key == "minimax-h3-ref2va":
             node = find(graph, "MiniMaxH3ReferenceToVideo")
             put(node, "prompt", prompt)
@@ -43,7 +44,7 @@ class H3Video(ComfyRunner):
         put(noise, "noise_seed", seed)
         scheduler = find(graph, "BasicScheduler")
         if "steps" in scheduler["inputs"]:
-            put(scheduler, "steps", 20)
+            put(scheduler, "steps", int(request.input.get("steps", 20)))
         save = find(graph, "SaveVideo")
         if "filename_prefix" in save["inputs"]:
             put(save, "filename_prefix", f"gen-studio/{request.job_id}")
@@ -55,12 +56,17 @@ class H3Video(ComfyRunner):
         first_url = str(request.input.get("first_frame_url", ""))
         if first_url == "":
             raise ValueError("首帧没给")
-        first_name = await self.upload_url(first_url, work, "first")
+        first_name = await self.upload_url(first_url, work, f"{request.job_id}-first")
         put(loaders[0], "image", first_name)
-        last_url = str(request.input.get("last_frame_url") or first_url)
-        last_name = first_name if last_url == first_url else await self.upload_url(last_url, work, "last")
+        last_url = str(request.input.get("last_frame_url") or "")
+        if last_url == "":
+            node["inputs"].pop("last_frame", None)
+            if len(loaders) > 1:
+                graph.pop(next(key for key, value in graph.items() if value is loaders[1]), None)
+            return
         # The converter drops the optional last-frame branch when nothing links
         # it at the top level, so recreate the loader and wire it here.
+        last_name = await self.upload_url(last_url, work, f"{request.job_id}-last")
         if len(loaders) > 1:
             last_loader = loaders[1]
             put(last_loader, "image", last_name)
@@ -76,7 +82,7 @@ class H3Video(ComfyRunner):
             raise ValueError("参考图没给")
         loaders = images(graph)
         for index, url in enumerate(urls):
-            name = await self.upload_url(url, work, f"ref-{index}")
+            name = await self.upload_url(url, work, f"{request.job_id}-ref-{index}")
             if index < len(loaders):
                 put(loaders[index], "image", name)
                 load_id = next(key for key, value in graph.items() if value is loaders[index])
@@ -84,12 +90,17 @@ class H3Video(ComfyRunner):
                 load_id = f"ref_load_{index}"
                 graph[load_id] = {"class_type": "LoadImage", "inputs": {"image": name}}
             node["inputs"][f"ref_images.ref_image_{index}"] = [load_id, 0]
+        for key in list(node["inputs"]):
+            if key.startswith("ref_images.ref_image_") and int(key.rsplit("_", 1)[1]) >= len(urls):
+                node["inputs"].pop(key)
+        used = {next(key for key, value in graph.items() if value is loader) for loader in loaders[:len(urls)]}
+        for graph_id, value in list(graph.items()):
+            if value.get("class_type") == "LoadImage" and graph_id not in used:
+                graph.pop(graph_id)
 
     async def upload_url(self, url: str, work: Path, prefix: str) -> str:
-        source = Path(url.split("?")[0])
-        name = source.name if source.suffix != "" else f"{prefix}.png"
-        path = await self.fetch(url, work / name)
-        return await self.client.upload(path)
+        path = await self.fetch(url, work / f"{prefix}.png")
+        return await self.client.upload(path, f"{prefix}.png")
 
 
 def main() -> None:

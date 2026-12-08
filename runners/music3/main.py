@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from runner.base import ComfyRunner, make_client, serve
-from runner.server import RunRequest, RunnerModel
+from runner.server import RunnerModel, RunRequest
 from runner.workflow import find, put
 
 MODEL = RunnerModel(model_key="minimax-music3", need_mib=23500, runtime_headroom_mib=2000, load_sec_est=60)

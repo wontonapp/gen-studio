@@ -5,8 +5,9 @@ import asyncio
 import json
 import os
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 import httpx
 import websockets
@@ -96,16 +97,20 @@ class ComfyClient:
     async def interrupt(self) -> None:
         try:
             async with httpx.AsyncClient(timeout=10) as client:
-                await client.post(f"{self.base}/interrupt")
-        except httpx.HTTPError:
-            pass
+                response = await client.post(f"{self.base}/interrupt")
+        except httpx.HTTPError as error:
+            raise ComfyUnavailable(f"中断 ComfyUI 失败：{error}") from error
+        if response.status_code != 200:
+            raise ComfyUnavailable(f"中断 ComfyUI 失败：HTTP {response.status_code}")
 
     async def free(self) -> None:
         try:
             async with httpx.AsyncClient(timeout=20) as client:
-                await client.post(f"{self.base}/free", json={"unload_models": True, "free_memory": True})
-        except httpx.HTTPError:
-            pass
+                response = await client.post(f"{self.base}/free", json={"unload_models": True, "free_memory": True})
+        except httpx.HTTPError as error:
+            raise ComfyUnavailable(f"释放 ComfyUI 显存失败：{error}") from error
+        if response.status_code != 200:
+            raise ComfyUnavailable(f"释放 ComfyUI 显存失败：HTTP {response.status_code}")
 
     async def queued(self) -> int:
         try:
@@ -117,9 +122,12 @@ class ComfyClient:
             return 0
 
     async def finished(self, prompt_id: str) -> bool:
-        async with httpx.AsyncClient(timeout=10, base_url=self.base) as client:
-            response = await client.get(f"/history/{prompt_id}")
-            return response.status_code == 200 and prompt_id in response.json()
+        try:
+            async with httpx.AsyncClient(timeout=10, base_url=self.base) as client:
+                response = await client.get(f"/history/{prompt_id}")
+                return response.status_code == 200 and prompt_id in response.json()
+        except httpx.HTTPError as error:
+            raise ComfyUnavailable(f"ComfyUI 断连：{error}") from error
 
     async def watch(self, prompt_id: str, progress: Progress, cancel: asyncio.Event) -> None:
         """Follow execution until this prompt finishes; raises on interrupt/error.
@@ -128,10 +136,17 @@ class ComfyClient:
         read falls back to asking /history instead of waiting forever.
         """
         ws_url = self.base.replace("https://", "wss://").replace("http://", "ws://") + f"/ws?clientId={self.client_id}"
+        deadline = asyncio.get_running_loop().time() + self.timeout
         try:
             async with websockets.connect(ws_url, max_size=None, ping_interval=None) as socket:
                 iterator = socket.__aiter__()
                 while True:
+                    if asyncio.get_running_loop().time() > deadline:
+                        await self.interrupt()
+                        error = ComfyError("ComfyUI 执行超时")
+                        error.code = "timeout"
+                        error.retryable = True
+                        raise error
                     if cancel.is_set():
                         await self.interrupt()
                         raise ComfyCancelled("已取消")
@@ -159,6 +174,11 @@ class ComfyClient:
                         return
                     elif kind == "execution_error" and data.get("prompt_id") == prompt_id:
                         text = f"{data.get('exception_type', '')}: {data.get('exception_message', '')}".strip()
+                        if "outofmemory" in text.lower() or "cuda" in text.lower() and "memory" in text.lower():
+                            error = ComfyError(f"ComfyUI 显存不够：{text[:400]}")
+                            error.code = "oom_input_too_large"
+                            error.retryable = True
+                            raise error
                         raise ComfyError(f"ComfyUI 执行出错：{text[:400]}")
                     elif kind == "execution_interrupted" and data.get("prompt_id") == prompt_id:
                         raise ComfyCancelled("已中断")
@@ -178,24 +198,34 @@ class ComfyClient:
                 raise ComfyError("ComfyUI 没有这个任务的记录")
             status = record.get("status", {})
             if status.get("status_str") == "error":
-                raise ComfyError("ComfyUI 任务出错")
+                messages = json.dumps(status.get("messages", []), ensure_ascii=False)
+                if "outofmemory" in messages.lower() or "out of memory" in messages.lower():
+                    error = ComfyError("ComfyUI 显存不够")
+                    error.code = "oom_input_too_large"
+                    error.retryable = True
+                    raise error
+                raise ComfyError(f"ComfyUI 任务出错：{messages[:400]}")
             files: list[dict[str, Any]] = []
             for output in record.get("outputs", {}).values():
                 for entries in output.values():
                     if isinstance(entries, list):
                         for entry in entries:
-                            if isinstance(entry, dict) and "filename" in entry:
+                            if isinstance(entry, dict) and "filename" in entry and entry.get("type", "output") == "output":
                                 files.append(entry)
             return files
 
     async def download(self, entry: dict[str, Any], dest: Path) -> Path:
         params = {"filename": entry["filename"], "subfolder": entry.get("subfolder", ""), "type": entry.get("type", "output")}
-        async with httpx.AsyncClient(timeout=300, base_url=self.base) as client:
-            async with client.stream("GET", "/view", params=params) as response:
+        try:
+            async with httpx.AsyncClient(timeout=300, base_url=self.base) as client, client.stream("GET", "/view", params=params) as response:
                 response.raise_for_status()
                 with dest.open("wb") as file:
                     async for chunk in response.aiter_bytes():
                         file.write(chunk)
+        except httpx.HTTPStatusError as error:
+            raise ComfyError(f"取产物失败：HTTP {error.response.status_code}") from error
+        except httpx.HTTPError as error:
+            raise ComfyUnavailable(f"取产物时 ComfyUI 断连：{error}") from error
         return dest
 
 

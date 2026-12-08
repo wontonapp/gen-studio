@@ -1,24 +1,35 @@
-"""Worker ↔ Runner contract (design §2.4), shared by every model runner."""
+"""Worker ↔ Runner contract (vram-dispatch protocol §7), shared by every model runner."""
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import os
-import shutil
-import tempfile
-from dataclasses import dataclass, field
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Protocol
+from typing import Any, Protocol
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+JOB_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
+
+def camel(value: str) -> str:
+    head, *tail = value.split("_")
+    return head + "".join(word.title() for word in tail)
+
+
+class Wire(BaseModel):
+    model_config = ConfigDict(alias_generator=camel, populate_by_name=True)
+
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
-class RunnerModel(BaseModel):
+class RunnerModel(Wire):
     model_key: str
     need_mib: int
     runtime_headroom_mib: int = 1500
@@ -26,22 +37,28 @@ class RunnerModel(BaseModel):
     policy: str = "on_demand"
 
 
-class InfoResponse(BaseModel):
+class InfoResponse(Wire):
     models: list[RunnerModel]
 
 
-class RunRequest(BaseModel):
+class RunRequest(Wire):
     job_id: str
     model_key: str
     input: dict[str, Any] = Field(default_factory=dict)
-    upload_target: str = ""
+
+    @field_validator("job_id")
+    @classmethod
+    def safe_job_id(cls, value: str) -> str:
+        if not JOB_ID.fullmatch(value) or ".." in value:
+            raise ValueError("jobId 只能含字母数字 ._-，且不能有 ..")
+        return value
 
 
-class LoadRequest(BaseModel):
+class LoadRequest(Wire):
     model_key: str
 
 
-class InterruptRequest(BaseModel):
+class InterruptRequest(Wire):
     job_id: str = ""
 
 
@@ -61,50 +78,68 @@ class RunnerBackend(Protocol):
     async def interrupt(self, job_id: str) -> bool: ...
 
 
-class ArtifactPublisher:
-    """Puts results where the dispatch worker asked: a URL prefix or a directory."""
-
-    def __init__(self, upload_token: str | None = None):
-        self.upload_token = upload_token
-
-    async def publish(self, target: str, artifact: ProducedArtifact) -> dict[str, Any]:
-        digest = hashlib.sha256(artifact.path.read_bytes()).hexdigest()
-        size = artifact.path.stat().st_size
-        if target.startswith(("http://", "https://")):
-            headers = {"x-worker-token": self.upload_token} if self.upload_token else {}
-            async with httpx.AsyncClient(timeout=120) as client:
-                response = await client.put(f"{target.rstrip('/')}/{artifact.name}", content=artifact.path.read_bytes(), headers=headers)
-                response.raise_for_status()
-                url = response.headers.get("x-artifact-url", f"{target.rstrip('/')}/{artifact.name}")
-        else:
-            directory = Path(target)
-            directory.mkdir(parents=True, exist_ok=True)
-            (directory / artifact.name).write_bytes(artifact.path.read_bytes())
-            url = (directory / artifact.name).as_uri()
-        return {"name": artifact.name, "mime": artifact.mime, "bytes": size, "sha256": digest, "url": url}
-
-
-def workdir() -> Path:
-    return Path(tempfile.mkdtemp(prefix="runner-"))
+def artifact_root() -> Path:
+    root = Path(os.environ.get("RUNNER_ARTIFACT_DIR", "/tmp/runner-artifacts"))
+    root.mkdir(parents=True, exist_ok=True)
+    return root
 
 
 async def download(url: str, dest: Path) -> Path:
-    async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
-        async with client.stream("GET", url) as response:
-            response.raise_for_status()
-            with dest.open("wb") as file:
-                async for chunk in response.aiter_bytes():
-                    file.write(chunk)
+    allowed = [entry.strip().rstrip("/") for entry in os.environ.get("ALLOWED_ASSET_ORIGINS", "").split(",") if entry.strip()]
+    if allowed and not any(url.startswith(prefix + "/") for prefix in allowed):
+        raise ValueError(f"素材地址不在允许范围：{url.split('?')[0]}")
+    limit = int(os.environ.get("MAX_ASSET_BYTES", str(200 * 1024 * 1024)))
+    async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client, client.stream("GET", url) as response:
+        response.raise_for_status()
+        size = 0
+        with dest.open("wb") as file:
+            async for chunk in response.aiter_bytes():
+                size += len(chunk)
+                if size > limit:
+                    raise ValueError("素材太大")
+                file.write(chunk)
     return dest
+
+
+class RunnerError(Exception):
+    code = "model_error"
+    retryable = False
 
 
 def create_app(backend: RunnerBackend) -> FastAPI:
     app = FastAPI(title="gen-studio runner", docs_url=None, redoc_url=None)
-    publisher = ArtifactPublisher(os.environ.get("RUNNER_UPLOAD_TOKEN"))
     running: dict[str, asyncio.Event] = {}
+    token = os.environ.get("RUNNER_TOKEN", "")
+
+    @app.middleware("http")
+    async def auth(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if token != "" and request.url.path not in ("/healthz",) and request.headers.get("x-runner-token") != token:
+            return JSONResponse({"error": {"code": "unauthorized", "message": "runner 令牌不对"}}, status_code=401)
+        return await call_next(request)
+
+    @app.exception_handler(RunnerError)
+    async def runner_error(_request: Request, error: RunnerError) -> JSONResponse:
+        status = 503 if error.retryable else 422 if error.code == "invalid_input" else 500
+        return JSONResponse({"error": {"code": error.code, "message": str(error)}}, status_code=status)
+
+    @app.exception_handler(ValueError)
+    async def invalid(_request: Request, error: ValueError) -> JSONResponse:
+        return JSONResponse({"error": {"code": "invalid_input", "message": str(error)}}, status_code=422)
+
+    @app.exception_handler(Exception)
+    async def failure(_request: Request, error: Exception) -> JSONResponse:
+        code = getattr(error, "code", "model_error")
+        status = 503 if getattr(error, "retryable", False) else 422 if code == "invalid_input" else 500
+        return JSONResponse({"error": {"code": code, "message": str(error)}}, status_code=status)
 
     @app.get("/healthz")
-    async def healthz() -> dict[str, Any]:
+    async def healthz():  # type: ignore[no-untyped-def]
+        healthy = True
+        health = getattr(backend, "health", None)
+        if health is not None:
+            healthy = await health()
+        if not healthy:
+            return JSONResponse({"ok": False, "running": list(running)}, status_code=503)
         return {"ok": True, "running": list(running)}
 
     @app.get("/runner/info", response_model=InfoResponse)
@@ -130,7 +165,9 @@ def create_app(backend: RunnerBackend) -> FastAPI:
         return {"interrupted": event is not None, "backend": stopped}
 
     @app.post("/runner/run")
-    async def run(request: RunRequest) -> StreamingResponse:
+    async def run(request: RunRequest):  # type: ignore[no-untyped-def]
+        if running:
+            return JSONResponse({"error": {"code": "conflict", "message": "runner 还在跑另一个任务"}}, status_code=409)
         cancel = asyncio.Event()
         running[request.job_id] = cancel
 
@@ -151,24 +188,22 @@ def create_app(backend: RunnerBackend) -> FastAPI:
                     await emit("progress", {"stage": "loading_model", "progress": 0.01})
                     await emit("progress", {"stage": "running", "progress": 0.02})
                     artifacts = await backend.run(request, emit, cancel)
-                    published = []
-                    directories: set[Path] = set()
-                    try:
-                        for artifact in artifacts:
-                            directories.add(artifact.path.parent)
-                            published.append(await publisher.publish(request.upload_target, artifact))
-                    finally:
-                        for directory in directories:
-                            if str(directory) != request.upload_target:
-                                shutil.rmtree(directory, ignore_errors=True)
+                    for artifact in artifacts:
+                        if not artifact.path.is_file():
+                            raise RunnerError(f"产物没写出来：{artifact.path}")
+                        await emit("artifact", {"name": artifact.name, "mime": artifact.mime, "path": str(artifact.path)})
                     if cancel.is_set():
                         await emit("done", {"status": "cancelled"})
                     else:
-                        await emit("done", {"status": "succeeded", "artifacts": published})
+                        await emit("done", {})
                 except asyncio.CancelledError:
                     await emit("done", {"status": "cancelled"})
                 except Exception as error:  # noqa: BLE001 - reported to the worker
-                    await emit("error", {"error_code": getattr(error, "code", "model_error"), "retryable": getattr(error, "retryable", False), "message": str(error)})
+                    code = getattr(error, "code", "model_error")
+                    if code == "cancelled":
+                        await emit("done", {"status": "cancelled"})
+                    else:
+                        await emit("error", {"code": code, "retryable": bool(getattr(error, "retryable", False)), "message": str(error)})
                 finally:
                     await queue.put(None)
 
@@ -186,6 +221,8 @@ def create_app(backend: RunnerBackend) -> FastAPI:
                     yield f"event: {event}\ndata: {_json(data)}\n\n"
             finally:
                 if not task.done():
+                    cancel.set()
+                    await backend.interrupt(request.job_id)
                     task.cancel()
                 running.pop(request.job_id, None)
 

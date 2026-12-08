@@ -21,6 +21,8 @@ class FakeComfy:
         self.submitted: dict | None = None
         self.interrupted = 0
         self.instant = False
+        self.fail_free = False
+        self.extra_output = False
 
     async def convert(self, request: web.Request) -> web.Response:
         await request.json()
@@ -46,14 +48,11 @@ class FakeComfy:
         return web.json_response({"prompt_id": "p1"})
 
     async def history(self, request: web.Request) -> web.Response:
-        return web.json_response(
-            {
-                "p1": {
-                    "status": {"status_str": "success"},
-                    "outputs": {"9": {"images": [{"filename": "out.png", "subfolder": "", "type": "output"}]}},
-                }
-            }
-        )
+        outputs = {"9": {"images": [{"filename": "out.png", "subfolder": "", "type": "output"}]}}
+        if self.extra_output:
+            outputs["9"]["images"].append({"filename": "second.png", "subfolder": "", "type": "output"})
+            outputs["10"] = {"images": [{"filename": "compare.png", "subfolder": "", "type": "temp"}]}
+        return web.json_response({"p1": {"status": {"status_str": "success"}, "outputs": outputs}})
 
     async def view(self, request: web.Request) -> web.Response:
         return web.Response(body=PNG.read_bytes(), content_type="image/png")
@@ -66,7 +65,7 @@ class FakeComfy:
         return web.json_response({})
 
     async def free(self, request: web.Request) -> web.Response:
-        return web.json_response({})
+        return web.json_response({} if not self.fail_free else {"error": "busy"}, status=200 if not self.fail_free else 503)
 
     async def asset(self, request: web.Request) -> web.Response:
         return web.Response(body=PNG.read_bytes(), content_type="image/png")

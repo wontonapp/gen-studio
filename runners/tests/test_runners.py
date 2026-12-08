@@ -11,11 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "h3-video"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "music3"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "seedvr2"))
 
-from conftest import ROOT, api_graph  # noqa: E402
+from conftest import ROOT, api_graph
 
 COMFY = "http://127.0.0.1:1"
-from runner.comfy import ComfyClient  # noqa: E402
-from runner.server import RunRequest, RunnerModel  # noqa: E402
+from runner.comfy import ComfyClient
+from runner.server import RunnerModel, RunRequest
 
 
 def load_main(folder: str):
@@ -89,8 +89,8 @@ async def test_image_edit_wires_extra_references(comfy):
     runner = H3Image({"edit": "image_minimax_h3_image_edit.json"}, models_for("minimax-h3-image"), ComfyClient(comfy.url))
     _, emit = collector()
     await runner.run(request("minimax-h3-image", {"prompt": "换成海边", "images": [f"{comfy.url}/files/small.png"] * 3}), emit, asyncio.Event())
-    assert comfy.submitted["45"]["inputs"]["image"] == "small.png"
-    assert comfy.submitted["ref_load_1"]["inputs"]["image"] == "small.png"
+    assert comfy.submitted["45"]["inputs"]["image"] == "job_test-ref-0.png"
+    assert comfy.submitted["ref_load_1"]["inputs"]["image"] == "job_test-ref-1.png"
     assert comfy.submitted["5"]["inputs"]["images.image_2"][0] == "ref_resize_1"
     assert comfy.submitted["5"]["inputs"]["images.image_3"][0] == "ref_resize_2"
 
@@ -109,8 +109,8 @@ async def test_video_first_and_last_frame(comfy):
     node = comfy.submitted["28"]["inputs"]
     assert node["prompt"] == "挥手"
     assert node["length"] == 149
-    assert comfy.submitted["15"]["inputs"]["image"] == "a.png"
-    assert comfy.submitted["16"]["inputs"]["image"] == "b.png"
+    assert comfy.submitted["15"]["inputs"]["image"] == "job_test-first.png"
+    assert comfy.submitted["16"]["inputs"]["image"] == "job_test-last.png"
     assert comfy.submitted["17"]["inputs"]["noise_seed"] == 3
 
 
@@ -122,8 +122,8 @@ async def test_video_reference_images_keep_roles(comfy):
     _, emit = collector()
     await runner.run(request("minimax-h3-ref2va", {"prompt": "她", "reference_urls": [f"{comfy.url}/files/a.png", f"{comfy.url}/files/b.png"]}), emit, asyncio.Event())
     assert comfy.submitted["4"]["inputs"]["ref_images.ref_image_0"] == ["2", 0]
-    assert comfy.submitted["2"]["inputs"]["image"] == "a.png"
-    assert comfy.submitted["3"]["inputs"]["image"] == "b.png"
+    assert comfy.submitted["2"]["inputs"]["image"] == "job_test-ref-0.png"
+    assert comfy.submitted["3"]["inputs"]["image"] == "job_test-ref-1.png"
 
 
 @pytest.mark.asyncio
@@ -159,11 +159,12 @@ async def test_seedvr_scale(comfy):
     _, emit = collector()
     await runner.run(request("seedvr2", {"input_url": f"{comfy.url}/files/in.png", "scale": 4, "input_mime": "image/png"}), emit, asyncio.Event())
     assert comfy.submitted["57"]["inputs"]["resize_type.multiplier"] == 4
-    assert comfy.submitted["1"]["inputs"]["image"] == "in.png"
+    assert comfy.submitted["57"]["inputs"]["resize_type"] == "scale by multiplier"
+    assert comfy.submitted["1"]["inputs"]["image"] == "job_test-input.png"
 
 
 @pytest.mark.asyncio
-async def test_patch_real_converted_graphs():
+async def test_patch_real_converted_graphs(tmp_path):
     """Fixtures here came from the pinned ComfyUI converter, not hand-written."""
     from h3_image_main import H3Image  # type: ignore
     from h3_video_main import H3Video  # type: ignore
@@ -172,29 +173,32 @@ async def test_patch_real_converted_graphs():
 
     image = offline(H3Image({"edit": "x"}, models_for("minimax-h3-image"), None))
     graph = api_graph("real_image_edit.api.json")
-    await image.patch(graph, request("minimax-h3-image", {"prompt": "换背景", "images": [f"{COMFY}/files/a.png"] * 3}), Path("."))
+    await image.patch(graph, request("minimax-h3-image", {"prompt": "换背景", "images": [f"{COMFY}/files/a.png"] * 3}), tmp_path)
     conditioning = next(node for node in graph.values() if node["class_type"] == "MiniMaxH3ImageConditioning")
     assert conditioning["inputs"]["images.image_2"][0] == "ref_resize_1"
+    resize = next(node for node in graph.values() if node["class_type"] == "ResizeImageMaskNode")
+    assert resize["inputs"]["resize_type"] == "scale by multiplier"
     assert conditioning["inputs"]["images.image_3"][0] == "ref_resize_2"
 
     video = offline(H3Video({"fl2va": "x"}, models_for("minimax-h3-fl2va"), None))
     graph = api_graph("real_video_fl2va.api.json")
-    await video.patch(graph, request("minimax-h3-fl2va", {"prompt": "挥手", "first_frame_url": f"{COMFY}/files/a.png"}), Path("."))
+    await video.patch(graph, request("minimax-h3-fl2va", {"prompt": "挥手", "first_frame_url": f"{COMFY}/files/a.png"}), tmp_path)
     node = next(node for node in graph.values() if node["class_type"] == "MiniMaxH3ImageToVideo")
-    assert node["inputs"]["last_frame"][0] in graph
+    assert "last_frame" not in node["inputs"]
     assert node["inputs"]["prompt"] == "挥手"
+    assert sum(1 for value in graph.values() if value["class_type"] == "LoadImage") == 1
 
     music = offline(Music3({"m": "x"}, models_for("minimax-music3"), None))
     graph = api_graph("real_music.api.json")
-    await music.patch(graph, request("minimax-music3", {"prompt": "民谣", "duration_sec": 30}), Path("."))
+    await music.patch(graph, request("minimax-music3", {"prompt": "民谣", "duration_sec": 30}), tmp_path)
     encode = next(node for node in graph.values() if node["class_type"] == "MiniMaxMusic3TextEncode")
     assert encode["inputs"]["caption"] == "民谣"
 
     up = offline(SeedVR2({"video": "x"}, models_for("seedvr2"), None))
     graph = api_graph("real_seedvr_video.api.json")
-    await up.patch(graph, request("seedvr2", {"input_url": f"{COMFY}/files/in.png", "scale": 2, "input_mime": "video/mp4"}), Path("."))
+    await up.patch(graph, request("seedvr2", {"input_url": f"{COMFY}/files/in.png", "scale": 2, "input_mime": "video/mp4"}), tmp_path)
     loader = next(node for node in graph.values() if node["class_type"] == "LoadVideo")
-    assert loader["inputs"]["file"] == "in.png"
+    assert loader["inputs"]["file"] == "job_test-input.mp4"
 
 
 @pytest.mark.asyncio
@@ -206,3 +210,14 @@ async def test_fast_job_finishes_via_history_poll(comfy):
     _, emit = collector()
     artifacts = await asyncio.wait_for(runner.run(request("minimax-h3-image", {"prompt": "快"}), emit, asyncio.Event()), timeout=5)
     assert artifacts[0].mime == "image/png"
+
+
+@pytest.mark.asyncio
+async def test_temp_preview_filtered_and_outputs_unique(comfy):
+    comfy.graph = api_graph("image_t2i.json")
+    comfy.extra_output = True
+    H3Image = load_main("h3-image").H3Image
+    runner = H3Image({"text": "image_minimax_h3_image_t2i.json"}, models_for("minimax-h3-image"), ComfyClient(comfy.url))
+    _, emit = collector()
+    artifacts = await runner.run(request("minimax-h3-image", {"prompt": "两张"}), emit, asyncio.Event())
+    assert [artifact.name for artifact in artifacts] == ["output-0.png", "output-1.png"]

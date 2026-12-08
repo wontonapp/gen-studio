@@ -1,15 +1,23 @@
 import asyncio
-import shutil
+import json
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import pytest
-
-from runner.server import ProducedArtifact, RunRequest, RunnerModel, create_app
+from runner.comfy import ComfyClient, ComfyUnavailable
+from runner.server import (
+    ProducedArtifact,
+    RunnerModel,
+    RunRequest,
+    artifact_root,
+    create_app,
+    download,
+)
 
 
 class Dummy:
-    models = [RunnerModel(model_key="m", need_mib=1)]
+    models: ClassVar = [RunnerModel(model_key="m", need_mib=1)]
     interrupted = False
 
     async def load(self, model_key: str) -> None:
@@ -19,48 +27,77 @@ class Dummy:
         pass
 
     async def run(self, request: RunRequest, emit, cancel: asyncio.Event):
-        await emit("progress", {"stage": "running", "progress": 0.5})
-        await asyncio.sleep(0.01)
-        copy = Path(request.upload_target) / "source.png"
-        shutil.copyfile(Path(__file__).parent / "fixtures" / "small.png", copy)
-        return [ProducedArtifact(path=copy, name="out.png", mime="image/png")]
+        await emit("progress", {"stage": "running", "progress": 0.5, "totalSteps": 4})
+        target = artifact_root() / request.job_id / "out.png"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(Path(__file__).parent.joinpath("fixtures/small.png").read_bytes())
+        return [ProducedArtifact(path=target, name="out.png", mime="image/png")]
 
     async def interrupt(self, job_id: str) -> bool:
         self.interrupted = True
         return True
 
 
+async def stream(client: httpx.AsyncClient, body: dict) -> str:
+    async with client.stream("POST", "/runner/run", json=body) as response:
+        assert response.status_code == 200
+        text = ""
+        async for chunk in response.aiter_text():
+            text += chunk
+        return text
+
+
 @pytest.mark.asyncio
-async def test_protocol_and_publication(tmp_path):
+async def test_protocol_camel_and_artifact_event(tmp_path, monkeypatch):
+    monkeypatch.setenv("RUNNER_ARTIFACT_DIR", str(tmp_path))
     backend = Dummy()
     transport = httpx.ASGITransport(app=create_app(backend))
     async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
         info = await client.get("/runner/info")
-        assert info.json()["models"][0]["model_key"] == "m"
-        assert (await client.post("/runner/load", json={"model_key": "m"})).status_code == 200
-
-        async with client.stream(
-            "POST",
-            "/runner/run",
-            json={"job_id": "j1", "model_key": "m", "input": {}, "upload_target": str(tmp_path)},
-        ) as response:
-            assert response.status_code == 200
-            text = ""
-            async for chunk in response.aiter_text():
-                text += chunk
-        assert "event: progress" in text
+        assert info.json()["models"][0]["modelKey"] == "m"
+        assert (await client.post("/runner/load", json={"modelKey": "m"})).status_code == 200
+        text = await stream(client, {"jobId": "j1", "modelKey": "m", "input": {}})
+        assert "event: artifact" in text
+        block = next(part for part in text.split("\n\n") if part.startswith("event: artifact"))
+        payload = json.loads(next(line[6:] for line in block.splitlines() if line.startswith("data: ")))
+        assert payload["path"].endswith("out.png")
         assert "event: done" in text
-        assert "succeeded" in text
-        assert (tmp_path / "out.png").exists()
-
-        interrupt = await client.post("/runner/interrupt", json={"job_id": "j1"})
+        assert text.rstrip().endswith("event: done\ndata: {}")
+        interrupt = await client.post("/runner/interrupt", json={"jobId": "j1"})
         assert interrupt.json()["backend"] is True
 
 
 @pytest.mark.asyncio
-async def test_unload_calls_comfy(comfy, tmp_path):
-    from runner.comfy import ComfyClient
+async def test_job_id_traversal_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("RUNNER_ARTIFACT_DIR", str(tmp_path))
+    transport = httpx.ASGITransport(app=create_app(Dummy()))
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
+        response = await client.post("/runner/run", json={"jobId": "../x", "modelKey": "m", "input": {}})
+        assert response.status_code == 422
 
+
+@pytest.mark.asyncio
+async def test_runner_token(monkeypatch):
+    monkeypatch.setenv("RUNNER_TOKEN", "secret-token")
+    transport = httpx.ASGITransport(app=create_app(Dummy()))
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
+        assert (await client.get("/runner/info")).status_code == 401
+        assert (await client.get("/runner/info", headers={"x-runner-token": "secret-token"})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_download_limit_and_origin(comfy, tmp_path, monkeypatch):
+    monkeypatch.setenv("ALLOWED_ASSET_ORIGINS", comfy.url)
+    monkeypatch.setenv("MAX_ASSET_BYTES", "200")
+    await download(f"{comfy.url}/files/x", tmp_path / "x.png")
+    assert (tmp_path / "x.png").stat().st_size == 156
+    with pytest.raises(ValueError):
+        await download("http://other.test/a.png", tmp_path / "y.png")
+
+
+@pytest.mark.asyncio
+async def test_unload_surfaces_free_error(comfy):
     client = ComfyClient(comfy.url)
-    await client.free()
-    assert (await client.health()) is True
+    comfy.fail_free = True
+    with pytest.raises(ComfyUnavailable):
+        await client.free()
