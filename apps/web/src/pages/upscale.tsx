@@ -8,15 +8,16 @@ import { api, humanError } from '@/lib/api'
 import { useJobs, useModel } from '@/lib/jobs'
 
 export function UpscalePage() {
-  const { apply } = useJobs()
+  const { apply, models, loading, refresh } = useJobs()
   const model = useModel('upscale')
   const [prompt, setPrompt] = useState('')
   const [scale, setScale] = useState(2)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const picker = usePicked(1, 'image/png,image/jpeg,image/webp,video/mp4,video/webm')
+  const picker = usePicked(1, 'image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime')
 
-  useSeed('upscale', (_params, assets) => {
+  useSeed('upscale', (params, assets) => {
+    setScale(params.scale === 4 ? 4 : 2)
     picker.restore(assets)
   })
 
@@ -48,6 +49,8 @@ export function UpscalePage() {
         busy={busy}
         disabled={!model.available || picker.busy}
         error={error}
+        status={loading || models === null ? '正在连接…' : !model.dispatchOk ? '调度器暂时不可用' : !model.available ? '模型没上线' : '正在上传…'}
+        onRetry={() => void refresh()}
         promptOptional
         submitLabel="让画质变清晰"
         top={

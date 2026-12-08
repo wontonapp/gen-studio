@@ -9,7 +9,7 @@ import { useJobs, useModel } from '@/lib/jobs'
 import type { ModelView } from '@/lib/types'
 
 export function VideoPage() {
-  const { apply, models } = useJobs()
+  const { apply, models, loading, refresh } = useJobs()
   const model = useModel('video')
   const [mode, setMode] = useState<'fl2va' | 'ref2va'>('fl2va')
   const [prompt, setPrompt] = useState('')
@@ -26,8 +26,8 @@ export function VideoPage() {
   const activeModel = mode === 'fl2va' ? 'minimax-h3-fl2va' : 'minimax-h3-ref2va'
   const spec: ModelView | undefined = models?.models.find((entry) => entry.id === activeModel)
 
-  useSeed('video', (params, assets, roles) => {
-    setMode(params.model === 'minimax-h3-ref2va' ? 'ref2va' : 'fl2va')
+  useSeed('video', (params, assets, roles, model) => {
+    setMode(model === 'minimax-h3-ref2va' ? 'ref2va' : 'fl2va')
     setPrompt(typeof params.prompt === 'string' ? params.prompt : '')
     setDuration(typeof params.duration_sec === 'number' ? params.duration_sec : 6)
     setResolution(params.resolution === '1080p' ? '1080p' : '720p')
@@ -90,8 +90,10 @@ export function VideoPage() {
         examples={['海浪拍在礁石上', '小猫伸懒腰']}
         onSubmit={() => void submit()}
         busy={busy}
-        disabled={!model.available || first.busy || last.busy || refs.busy}
+        disabled={!spec?.available || first.busy || last.busy || refs.busy}
         error={error}
+        status={loading || models === null ? '正在连接…' : !model.dispatchOk ? '调度器暂时不可用' : !spec?.available ? '这个方式现在还没上线' : '正在上传…'}
+        onRetry={() => void refresh()}
         submitLabel="生成视频"
         advanced={
           <Field label="种子">
@@ -114,14 +116,17 @@ export function VideoPage() {
           <div className="grid grid-cols-2 gap-3">
             <Field label="首帧" hint="必填">
               <Uploader items={first.items} onAdd={(files) => void first.add(files)} onRemove={first.remove} accept={first.accept} max={1} busy={first.busy} label="首帧" />
+              {first.error !== null ? <p className="text-[13px] text-destructive">{first.error}</p> : null}
             </Field>
             <Field label="尾帧" hint="可选">
               <Uploader items={last.items} onAdd={(files) => void last.add(files)} onRemove={last.remove} accept={last.accept} max={1} busy={last.busy} label="尾帧" />
+              {last.error !== null ? <p className="text-[13px] text-destructive">{last.error}</p> : null}
             </Field>
           </div>
         ) : (
           <Field label="参考图" hint="1–4 张">
             <Uploader items={refs.items} onAdd={(files) => void refs.add(files)} onRemove={refs.remove} accept={refs.accept} max={4} busy={refs.busy} label="加图" />
+            {refs.error !== null ? <p className="text-[13px] text-destructive">{refs.error}</p> : null}
           </Field>
         )}
         <div className="grid grid-cols-2 gap-3">

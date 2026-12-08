@@ -76,7 +76,6 @@
   --terminal-foreground: oklch(0.915 0.005 262);
   /* Dimmed page behind dialogs and drawers. */
   --overlay: oklch(0.21 0.01 262 / 0.3);
-  --pet-margin: oklch(0 0 0 / 0.07);
   /* Three depths only: flat, raised (composer, active segment), floating (popover, dialog). */
   --elev-1: 0 1px 2px oklch(0.21 0.01 262 / 0.05), 0 4px 14px -4px oklch(0.21 0.01 262 / 0.08);
   --elev-2: 0 4px 12px oklch(0.21 0.01 262 / 0.06), 0 20px 44px -10px oklch(0.21 0.01 262 / 0.14);
@@ -134,7 +133,6 @@
   --terminal: oklch(0.15 0.005 262);
   --terminal-foreground: oklch(0.91 0.005 262);
   --overlay: oklch(0.1 0.005 262 / 0.6);
-  --pet-margin: oklch(1 0 0 / 0.1);
   --elev-1: 0 2px 8px oklch(0 0 0 / 0.4), 0 8px 20px -6px oklch(0 0 0 / 0.45), inset 0 1px 0 oklch(1 0 0 / 0.05);
   --elev-2: 0 10px 28px oklch(0 0 0 / 0.45), 0 24px 56px -12px oklch(0 0 0 / 0.6), inset 0 1px 0 oklch(1 0 0 / 0.06);
 }

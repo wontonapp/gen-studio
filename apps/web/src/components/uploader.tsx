@@ -27,11 +27,26 @@ export function usePicked(max: number, accept: string) {
   const add = useCallback(
     async (files: FileList | File[]) => {
       const room = max - items.length
-      if (room <= 0) return
+      if (room <= 0) {
+        setError(`最多选 ${max} 个`)
+        return
+      }
+      const allowed = accept.split(',').map((entry) => entry.trim())
+      const chosen = [...files]
+      const usable = chosen.filter((file) => {
+        const limit = file.type.startsWith('image/') ? 30 * 1024 * 1024 : 200 * 1024 * 1024
+        return file.size > 0 && file.size <= limit && (allowed.includes(file.type) || allowed.includes('*'))
+      })
+      if (usable.length === 0) {
+        setError(chosen.length === 0 ? '没选到文件' : '文件是空的、太大或格式不支持')
+        return
+      }
+      if (usable.length < chosen.length) setError('有文件太大或格式不支持，已跳过')
+      if (usable.length > room) setError(`最多选 ${room} 个，多余的已跳过`)
       setBusy(true)
       setError(null)
       try {
-        for (const file of [...files].slice(0, room)) {
+        for (const file of usable.slice(0, room)) {
           const asset = await api.upload(file)
           const preview = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : ''
           previews.current.push(preview)
@@ -47,10 +62,21 @@ export function usePicked(max: number, accept: string) {
   )
 
   const remove = useCallback((index: number) => {
-    setItems((current) => current.filter((_, at) => at !== index))
+    setItems((current) => {
+      const leaving = current[index]
+      if (leaving !== undefined) {
+        URL.revokeObjectURL(leaving.preview)
+        previews.current = previews.current.filter((preview) => preview !== leaving.preview)
+      }
+      return current.filter((_, at) => at !== index)
+    })
   }, [])
 
-  const clear = useCallback(() => setItems([]), [])
+  const clear = useCallback(() => {
+    for (const preview of previews.current) URL.revokeObjectURL(preview)
+    previews.current = []
+    setItems([])
+  }, [])
   const restore = useCallback((assets: AssetView[]) => {
     setItems(assets.map((asset) => ({ asset, preview: asset.url })))
   }, [])

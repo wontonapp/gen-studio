@@ -24,7 +24,7 @@ function Shape({ width, height }: { width: number; height: number }) {
 }
 
 export function ImagePage() {
-  const { apply } = useJobs()
+  const { apply, models, loading, refresh } = useJobs()
   const model = useModel('image')
   const [prompt, setPrompt] = useState('')
   const [ratio, setRatio] = useState<string>('1:1')
@@ -75,6 +75,8 @@ export function ImagePage() {
         busy={busy}
         disabled={!model.available || picker.busy}
         error={error}
+        status={loading || models === null ? '正在连接…' : !model.dispatchOk ? '调度器暂时不可用' : !model.available ? '模型没上线' : '正在上传…'}
+        onRetry={() => void refresh()}
         submitLabel="生成图片"
         advanced={
           <>

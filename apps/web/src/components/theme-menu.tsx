@@ -40,7 +40,8 @@ export function ThemeMenu({ className }: { className?: string }) {
         aria-label="外观"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="icon-btn data-kubai-trigger"
+        className="icon-btn"
+        data-kubai-trigger
       >
         <Trigger size={18} />
       </button>

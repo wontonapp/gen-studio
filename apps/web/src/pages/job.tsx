@@ -32,6 +32,8 @@ export function JobPage() {
   useEffect(() => {
     if (id === undefined) return
     let alive = true
+    setError(null)
+    setJob(undefined)
     void api
       .job(id)
       .then((loaded) => {
@@ -71,7 +73,7 @@ export function JobPage() {
   const params = Object.entries(live.params).filter(([key]) => key !== 'prompt')
   const output = live.outputs[0]
   const again = (): void => {
-    setSeed({ kind: live.kind, params: { ...live.params }, inputs: live.inputs.map((input) => ({ assetId: input.assetId, url: input.url, mime: input.mime, role: input.role })) })
+    setSeed({ kind: live.kind, model: live.model, params: { ...live.params }, inputs: live.inputs.map((input) => ({ assetId: input.assetId, url: input.url, mime: input.mime, role: input.role })) })
     navigate(live.kind === 'image' ? '/' : live.kind === 'video' ? '/video' : live.kind === 'music' ? '/music' : '/upscale')
   }
 
@@ -94,7 +96,7 @@ export function JobPage() {
               <Button
                 variant="secondary"
                 onClick={() => {
-                  setSeed({ kind: 'video', params: { model: 'minimax-h3-fl2va', prompt: typeof live.params.prompt === 'string' ? live.params.prompt : '' }, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'first_frame' }] })
+                  setSeed({ kind: 'video', model: 'minimax-h3-fl2va', params: { model: 'minimax-h3-fl2va', prompt: typeof live.params.prompt === 'string' ? live.params.prompt : '' }, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'first_frame' }] })
                   navigate('/video')
                 }}
               >
@@ -103,7 +105,7 @@ export function JobPage() {
               <Button
                 variant="secondary"
                 onClick={() => {
-                  setSeed({ kind: 'upscale', params: {}, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'input' }] })
+                  setSeed({ kind: 'upscale', model: 'seedvr2', params: {}, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'input' }] })
                   navigate('/upscale')
                 }}
               >
@@ -114,7 +116,7 @@ export function JobPage() {
           <Button
             variant="ghost"
             onClick={() => {
-              void remove(live.id).then(() => navigate('/history'))
+              void remove(live.id).then(() => navigate('/history')).catch((cause) => setError(humanError(cause).message))
             }}
           >
             删除

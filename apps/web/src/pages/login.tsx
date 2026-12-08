@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { Sparkles } from '@/components/icons'
 import { ThemeMenu } from '@/components/theme-menu'
-import { api, getToken, humanError, setToken } from '@/lib/api'
+import { api, getToken, humanError, onUnauthorized, setToken } from '@/lib/api'
 import { useJobs } from '@/lib/jobs'
 import type { ConfigView } from '@/lib/types'
 
@@ -47,6 +47,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
           </label>
           <input
             id="pass"
+            type="password"
             className="h-12 w-full rounded-xl border-0 bg-muted px-4 text-[16px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -75,11 +76,20 @@ export function useConfig() {
       .then(setConfig)
       .catch(() => setFailed(true))
   }, [])
-  return { config, failed, reload: () => api.config().then(setConfig) }
+  const reload = async (): Promise<void> => {
+    setFailed(false)
+    try {
+      setConfig(await api.config())
+    } catch {
+      setFailed(true)
+    }
+  }
+  return { config, failed, reload }
 }
 
 export function useTokenGate(config: ConfigView | null): { ready: boolean; login: boolean; done: () => void } {
   const [loggedIn, setLoggedIn] = useState(getToken() !== null)
+  useEffect(() => onUnauthorized(() => setLoggedIn(false)), [])
   if (config === null) return { ready: false, login: false, done: () => undefined }
   if (config.authMode === 'none') return { ready: true, login: false, done: () => undefined }
   return { ready: true, login: !loggedIn, done: () => setLoggedIn(true) }
@@ -87,7 +97,18 @@ export function useTokenGate(config: ConfigView | null): { ready: boolean; login
 
 /** Surface the feed's error above the page so a dead API is not a blank screen. */
 export function ErrorBanner() {
-  const { error } = useJobs()
+  const { error, refresh } = useJobs()
   if (error === null) return null
-  return <div className="mb-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive">{error}</div>
+  return (
+    <div className="mb-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive">
+      <div className="flex items-start gap-2">
+        <p className="flex-1">{error.message}</p>
+        <button type="button" onClick={() => void refresh()} className="shrink-0 underline underline-offset-2">重试</button>
+      </div>
+      <details className="mt-1 text-xs opacity-80">
+        <summary className="cursor-pointer select-none">详情</summary>
+        <p className="mt-1">错误码 {error.code}，状态 {error.status}</p>
+      </details>
+    </div>
+  )
 }

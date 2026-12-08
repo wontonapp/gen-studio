@@ -63,3 +63,11 @@ test('放大：成功后有下载', async ({ page }) => {
   await expect(page.locator('article')).toHaveCount(before + 1, { timeout: 40_000 })
   await expect(page.locator('article').first().getByText('文本结果')).toBeVisible({ timeout: 40_000 })
 })
+
+test('退出后回到口令页', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await login(page)
+  await page.getByRole('button', { name: '退出登录' }).click()
+  await expect(page.getByPlaceholder('粘贴或输入口令')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('studio-token'))).toBeNull()
+})

@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router'
 
+import { useJobs } from '@/lib/jobs'
 import { HISTORY_META, KIND_META } from '@/lib/meta'
 import { cn } from '@/lib/utils'
 import { Sparkles } from './icons'
@@ -8,6 +9,7 @@ import { ThemeMenu } from './theme-menu'
 const KINDS = Object.entries(KIND_META) as [keyof typeof KIND_META, (typeof KIND_META)[keyof typeof KIND_META]][]
 
 export function Shell() {
+  const { authMode, logout } = useJobs()
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 backdrop-blur">
@@ -44,6 +46,11 @@ export function Shell() {
               <HISTORY_META.icon size={18} color={HISTORY_META.color} />
             </NavLink>
             <ThemeMenu />
+            {authMode === 'token' ? (
+              <button type="button" onClick={logout} className="icon-btn text-[13px] inline-grid" aria-label="退出登录">
+                退出
+              </button>
+            ) : null}
           </div>
         </div>
       </header>

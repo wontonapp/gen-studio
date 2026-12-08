@@ -26,11 +26,11 @@ export function App() {
       </div>
     )
   }
-  if (!gate.ready) return null
+  if (!gate.ready) return <div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">正在连接…</div>
   if (gate.login) return <LoginPage onDone={gate.done} />
 
   return (
-    <JobsProvider key="jobs">
+    <JobsProvider key="jobs" authMode={config?.authMode ?? 'token'}>
       <AppRoutes />
     </JobsProvider>
   )

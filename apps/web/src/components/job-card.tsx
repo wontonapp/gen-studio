@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
+import { humanError } from '@/lib/api'
 import { useJobs } from '@/lib/jobs'
 import { ERROR_LABELS, KIND_META } from '@/lib/meta'
 import type { GenJob } from '@/lib/types'
@@ -28,6 +29,7 @@ export function JobCard({ job }: { job: GenJob }) {
   const [menu, setMenu] = useState(false)
   const menuBox = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const title = headline(job)
   const active = !['succeeded', 'failed', 'cancelled'].includes(job.status)
   const output = job.outputs[0]
@@ -36,6 +38,7 @@ export function JobCard({ job }: { job: GenJob }) {
   const again = (): void => {
     setSeed({
       kind: job.kind,
+      model: job.model,
       params: { ...job.params },
       inputs: job.inputs.map((input) => ({ assetId: input.assetId, url: input.url, mime: input.mime, role: input.role }))
     })
@@ -54,8 +57,11 @@ export function JobCard({ job }: { job: GenJob }) {
 
   const act = async (run: () => Promise<void>): Promise<void> => {
     setBusy(true)
+    setActionError(null)
     try {
       await run()
+    } catch (cause) {
+      setActionError(humanError(cause).message)
     } finally {
       setBusy(false)
     }
@@ -87,6 +93,7 @@ export function JobCard({ job }: { job: GenJob }) {
         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
           <div className="h-full rounded-full bg-seal transition-[width] duration-500" style={{ width: `${job.status === 'queued' ? 4 : Math.max(6, job.progress * 100)}%` }} />
         </div>
+        {actionError !== null ? <p className="mt-1 text-xs text-destructive">{actionError}</p> : null}
       </article>
     )
   }
@@ -95,7 +102,7 @@ export function JobCard({ job }: { job: GenJob }) {
     return (
       <article className="rounded-xl border border-border bg-card p-3">
         <p className="line-clamp-1 text-sm text-foreground">{title}</p>
-        <p className="mt-1 text-[13px] text-destructive">{job.error?.message ?? '已取消'}</p>
+        <p className="mt-1 text-[13px] text-destructive">{job.error?.message ?? (job.status === 'cancelled' ? '已取消' : '任务失败了')}</p>
         <div className="mt-2 flex items-center gap-1">
           <Button variant="ghost" size="sm" onClick={again}>
             <RotateCcw size={14} />再试一次
@@ -106,8 +113,9 @@ export function JobCard({ job }: { job: GenJob }) {
         </div>
         <details className="mt-1 text-xs text-muted-foreground">
           <summary className="cursor-pointer select-none">换了几次都不行？</summary>
-          <p className="mt-1">原因：{ERROR_LABELS[job.error?.code ?? ''] ?? '未知'}；任务号 {job.id}</p>
+          <p className="mt-1">原因：{ERROR_LABELS[job.error?.code ?? ''] ?? '未知'}（{job.error?.code ?? 'unknown'}）；任务号 {job.id}</p>
         </details>
+        {actionError !== null ? <p className="mt-1 text-xs text-destructive">{actionError}</p> : null}
       </article>
     )
   }
@@ -160,7 +168,7 @@ export function JobCard({ job }: { job: GenJob }) {
                         className="flex h-8 w-full items-center gap-2 rounded-lg px-2 hover:bg-accent"
                         onClick={() => {
                           setMenu(false)
-                          setSeed({ kind: 'video', params: { model: 'minimax-h3-fl2va', prompt: typeof job.params.prompt === 'string' ? job.params.prompt : '' }, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'first_frame' }] })
+                          setSeed({ kind: 'video', model: 'minimax-h3-fl2va', params: { model: 'minimax-h3-fl2va', prompt: typeof job.params.prompt === 'string' ? job.params.prompt : '' }, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'first_frame' }] })
                           navigate('/video')
                         }}
                       >
@@ -171,7 +179,7 @@ export function JobCard({ job }: { job: GenJob }) {
                         className="flex h-8 w-full items-center gap-2 rounded-lg px-2 hover:bg-accent"
                         onClick={() => {
                           setMenu(false)
-                          setSeed({ kind: 'upscale', params: {}, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'input' }] })
+                          setSeed({ kind: 'upscale', model: 'seedvr2', params: {}, inputs: [{ assetId: output.assetId, url: output.url, mime: output.mime, role: 'input' }] })
                           navigate('/upscale')
                         }}
                       >

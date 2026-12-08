@@ -41,7 +41,7 @@ function job(overrides: Partial<GenJob>): GenJob {
 function renderPage() {
   return render(
     <MemoryRouter>
-      <JobsProvider>
+      <JobsProvider authMode="token">
         <HistoryPage />
       </JobsProvider>
     </MemoryRouter>
@@ -77,5 +77,19 @@ describe('HistoryPage', () => {
     await waitFor(() => expect(api.jobs).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'image' })))
     await user.type(screen.getByPlaceholderText('搜作品描述'), '猫')
     await waitFor(() => expect(api.jobs).toHaveBeenLastCalledWith(expect.objectContaining({ q: '猫' })))
+  })
+})
+
+describe('HistoryPage 删除', () => {
+  test('删掉的卡片立即消失', async () => {
+    api.jobs.mockResolvedValue({ jobs: [job({})], nextBefore: null, nextId: null })
+    api.remove.mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByText('橘猫')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '更多' }))
+    await user.click(screen.getByRole('button', { name: '删除' }))
+    await user.click(screen.getByRole('button', { name: '删除' }))
+    await waitFor(() => expect(screen.queryByText('橘猫')).not.toBeInTheDocument())
   })
 })

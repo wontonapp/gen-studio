@@ -15,10 +15,12 @@ const KINDS = Object.keys(KIND_META) as JobKind[]
 export function HistoryPage() {
   const [search, setSearch] = useSearchParams()
   const kind = (search.get('kind') as JobKind | null) ?? undefined
-  const { jobs: liveJobs } = useJobs()
+  const { jobs: liveJobs, removed } = useJobs()
   const [q, setQ] = useState('')
   const [jobs, setJobs] = useState<GenJob[]>([])
   const [next, setNext] = useState<number | null>(null)
+  const [nextId, setNextId] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -33,6 +35,7 @@ export function HistoryPage() {
           if (!alive) return
           setJobs(page.jobs)
           setNext(page.nextBefore)
+          setNextId(page.nextId ?? null)
         })
         .catch((cause) => {
           if (alive) setError(humanError(cause).message)
@@ -50,17 +53,21 @@ export function HistoryPage() {
   const merged = useMemo(() => {
     const map = new Map(jobs.map((job) => [job.id, job]))
     for (const job of liveJobs) if (map.has(job.id)) map.set(job.id, job)
-    return [...map.values()].sort((left, right) => right.createdAt - left.createdAt)
-  }, [jobs, liveJobs])
+    return [...map.values()].filter((job) => !removed.has(job.id)).sort((left, right) => right.createdAt - left.createdAt)
+  }, [jobs, liveJobs, removed])
 
   const more = async (): Promise<void> => {
-    if (next === null) return
+    if (next === null || loadingMore) return
+    setLoadingMore(true)
     try {
-      const page = await api.jobs({ ...(kind === undefined ? {} : { kind }), q, before: next, limit: 20 })
+      const page = await api.jobs({ ...(kind === undefined ? {} : { kind }), q, before: next, ...(nextId === null ? {} : { beforeId: nextId }), limit: 20 })
       setJobs((current) => [...current, ...page.jobs])
       setNext(page.nextBefore)
+      setNextId(page.nextId ?? null)
     } catch (cause) {
       setError(humanError(cause).message)
+    } finally {
+      setLoadingMore(false)
     }
   }
 

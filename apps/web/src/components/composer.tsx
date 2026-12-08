@@ -16,6 +16,8 @@ export function Composer({
   busy,
   disabled,
   error,
+  status,
+  onRetry,
   submitLabel = '生成',
   promptOptional = false
 }: {
@@ -30,6 +32,8 @@ export function Composer({
   busy: boolean
   disabled: boolean
   error: string | null
+  status?: string
+  onRetry?: () => void
   submitLabel?: string
   promptOptional?: boolean
 }) {
@@ -90,12 +94,17 @@ export function Composer({
         </div>
       ) : null}
 
-      {error !== null ? <p className="px-1 text-[13px] text-destructive">{error}</p> : null}
+      {error !== null ? (
+        <div className="flex items-start gap-2 px-1 text-[13px] text-destructive">
+          <p className="flex-1">{error}</p>
+          {onRetry !== undefined ? <button type="button" onClick={onRetry} className="shrink-0 underline underline-offset-2">重试</button> : null}
+        </div>
+      ) : null}
       <Button type="submit" variant="seal" size="lg" className="w-full" disabled={!canSubmit}>
         {busy ? <Spinner /> : <Sparkles size={16} />}
         {busy ? '提交中' : submitLabel}
       </Button>
-      {disabled && !busy ? <p className="pt-0.5 text-center text-xs text-muted-foreground">模型还没准备好，等一下再试</p> : null}
+      {disabled && !busy ? <p className="pt-0.5 text-center text-xs text-muted-foreground">{status ?? '模型还没准备好，等一下再试'}</p> : null}
     </form>
   )
 }

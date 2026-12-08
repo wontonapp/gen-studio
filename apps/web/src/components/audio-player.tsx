@@ -26,14 +26,19 @@ export function AudioPlayer({ src, className, cover = false }: { src: string; cl
       setPlaying(false)
       setCurrent(0)
     }
+    const failedToPlay = (): void => setFailed(true)
+    setFailed(false)
+    setCurrent(0)
+    setDuration(0)
     element.addEventListener('timeupdate', time)
     element.addEventListener('loadedmetadata', loaded)
     element.addEventListener('ended', ended)
-    element.addEventListener('error', () => setFailed(true))
+    element.addEventListener('error', failedToPlay)
     return () => {
       element.removeEventListener('timeupdate', time)
       element.removeEventListener('loadedmetadata', loaded)
       element.removeEventListener('ended', ended)
+      element.removeEventListener('error', failedToPlay)
     }
   }, [src])
 

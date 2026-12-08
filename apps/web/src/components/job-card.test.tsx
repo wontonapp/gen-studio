@@ -42,7 +42,7 @@ function job(overrides: Partial<GenJob> = {}): GenJob {
 function renderCard(entry: GenJob) {
   return render(
     <MemoryRouter>
-      <JobsProvider>
+      <JobsProvider authMode="token">
         <JobCard job={entry} />
       </JobsProvider>
     </MemoryRouter>
