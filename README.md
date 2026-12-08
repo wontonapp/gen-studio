@@ -10,7 +10,7 @@
 > **模型权重不在本仓库。**
 > - MiniMax-H3 / H3-Image / Music3 是 **MiniMax H3 / Music3 Community License**（不是 OSI 开源），有地区、托管服务和营收门槛。落地到美国、欧盟、英国、韩国或年营收超过门槛的，商业使用要自己向 MiniMax 拿授权；本地生成的商业授权可经 [Comfy](https://comfy.org/minimax/license) 购买。
 > - SeedVR2 代码和权重是 Apache-2.0。
-- Music3 生成内容对外发布时，按 MiniMax 条款要标明由 AI 生成。
+> - Music3 生成内容对外发布时，按 MiniMax 条款要标明由 AI 生成。
 > - 本仓库只有调用代码、ComfyUI 工作流和界面；权重按下面「模型目录」自己放。
 
 ## 怎么装
@@ -164,5 +164,7 @@ cd apps/web && GEN_STUDIO_API=http://127.0.0.1:3720 npx vite
 - FFmpeg（LGPL-2.1，独立进程调用）
 - Fastify（MIT）、@fastify/multipart（MIT）、React（MIT）、Vite（MIT）、Tailwind CSS（MIT）、lucide（ISC）
 - Python: FastAPI（MIT）、httpx（BSD-3）、websockets（BSD-3）、pydantic（MIT）、uvicorn（BSD-3）
+
+[SethRobinson/comfyui-workflow-to-api-converter-endpoint](https://github.com/SethRobinson/comfyui-workflow-to-api-converter-endpoint)（MIT）
 
 ComfyUI 工作流来自 [Comfy-Org/workflow_templates](https://github.com/Comfy-Org/workflow_templates)（MIT）。

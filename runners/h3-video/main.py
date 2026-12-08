@@ -81,6 +81,7 @@ class H3Video(ComfyRunner):
         if not urls:
             raise ValueError("参考图没给")
         loaders = images(graph)
+        used: set[str] = set()
         for index, url in enumerate(urls):
             name = await self.upload_url(url, work, f"{request.job_id}-ref-{index}")
             if index < len(loaders):
@@ -89,11 +90,11 @@ class H3Video(ComfyRunner):
             else:
                 load_id = f"ref_load_{index}"
                 graph[load_id] = {"class_type": "LoadImage", "inputs": {"image": name}}
+            used.add(load_id)
             node["inputs"][f"ref_images.ref_image_{index}"] = [load_id, 0]
         for key in list(node["inputs"]):
             if key.startswith("ref_images.ref_image_") and int(key.rsplit("_", 1)[1]) >= len(urls):
                 node["inputs"].pop(key)
-        used = {next(key for key, value in graph.items() if value is loader) for loader in loaders[:len(urls)]}
         for graph_id, value in list(graph.items()):
             if value.get("class_type") == "LoadImage" and graph_id not in used:
                 graph.pop(graph_id)

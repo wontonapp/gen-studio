@@ -8,13 +8,14 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-JOB_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 def camel(value: str) -> str:
@@ -85,19 +86,30 @@ def artifact_root() -> Path:
 
 
 async def download(url: str, dest: Path) -> Path:
+    parsed = urlsplit(url)
+    host = parsed.netloc
     allowed = [entry.strip().rstrip("/") for entry in os.environ.get("ALLOWED_ASSET_ORIGINS", "").split(",") if entry.strip()]
+    if host == "169.254.169.254" or host.endswith(":8188"):
+        raise ValueError(f"素材地址不允许：{host}")
     if allowed and not any(url.startswith(prefix + "/") for prefix in allowed):
         raise ValueError(f"素材地址不在允许范围：{url.split('?')[0]}")
     limit = int(os.environ.get("MAX_ASSET_BYTES", str(200 * 1024 * 1024)))
-    async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client, client.stream("GET", url) as response:
-        response.raise_for_status()
-        size = 0
-        with dest.open("wb") as file:
-            async for chunk in response.aiter_bytes():
-                size += len(chunk)
-                if size > limit:
-                    raise ValueError("素材太大")
-                file.write(chunk)
+    try:
+        async with httpx.AsyncClient(timeout=180, follow_redirects=False) as client, client.stream("GET", url) as response:
+            if response.is_redirect:
+                raise ValueError(f"素材地址重定向到 {response.headers.get('location', '未知')}")
+            response.raise_for_status()
+            size = 0
+            with dest.open("wb") as file:
+                async for chunk in response.aiter_bytes():
+                    size += len(chunk)
+                    if size > limit:
+                        raise ValueError("素材太大")
+                    file.write(chunk)
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code < 500:
+            raise ValueError(f"素材取不到：HTTP {error.response.status_code}") from error
+        raise
     return dest
 
 
@@ -200,10 +212,16 @@ def create_app(backend: RunnerBackend) -> FastAPI:
                     await emit("done", {"status": "cancelled"})
                 except Exception as error:  # noqa: BLE001 - reported to the worker
                     code = getattr(error, "code", "model_error")
+                    retryable = bool(getattr(error, "retryable", False))
+                    if isinstance(error, ValueError):
+                        code = "invalid_input"
+                    elif isinstance(error, httpx.HTTPError):
+                        code = "transient_network"
+                        retryable = True
                     if code == "cancelled":
                         await emit("done", {"status": "cancelled"})
                     else:
-                        await emit("error", {"code": code, "retryable": bool(getattr(error, "retryable", False)), "message": str(error)})
+                        await emit("error", {"code": code, "retryable": retryable, "message": str(error)})
                 finally:
                     await queue.put(None)
 
@@ -220,11 +238,13 @@ def create_app(backend: RunnerBackend) -> FastAPI:
                     event, data = item
                     yield f"event: {event}\ndata: {_json(data)}\n\n"
             finally:
-                if not task.done():
-                    cancel.set()
-                    await backend.interrupt(request.job_id)
-                    task.cancel()
-                running.pop(request.job_id, None)
+                try:
+                    if not task.done():
+                        cancel.set()
+                        await backend.interrupt(request.job_id)
+                        task.cancel()
+                finally:
+                    running.pop(request.job_id, None)
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"cache-control": "no-cache"})
 

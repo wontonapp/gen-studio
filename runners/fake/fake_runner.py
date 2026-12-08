@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +21,7 @@ from pathlib import Path
 
 PORT = int(os.environ.get("FAKE_RUNNER_PORT", "3731"))
 MODELS = [entry for entry in os.environ.get("FAKE_RUNNER_MODELS", "minimax-h3-image,minimax-h3-fl2va,minimax-h3-ref2va,minimax-music3,seedvr2").split(",") if entry]
+JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 STEP_SECONDS = float(os.environ.get("FAKE_RUNNER_STEP_SECONDS", "0.15"))
 FAIL = os.environ.get("FAKE_RUNNER_FAIL", "")
 TOKEN = os.environ.get("RUNNER_TOKEN", "")
@@ -128,6 +130,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def stream_run(self, body: dict) -> None:
         job_id = body.get("jobId", str(uuid.uuid4()))
+        if not isinstance(job_id, str) or not JOB_ID.fullmatch(job_id):
+            self.json(422, {"error": {"code": "invalid_input", "message": "jobId 不合法"}})
+            return
         model = body.get("modelKey", MODELS[0] if MODELS else "")
         job_input = body.get("input", {})
         self.send_response(200)

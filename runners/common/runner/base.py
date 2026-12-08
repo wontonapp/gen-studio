@@ -89,7 +89,10 @@ class ComfyRunner(RunnerBackend):
         self.model(request.model_key)
         name = self.pick_workflow(request)
         work = Path(tempfile.mkdtemp(prefix=f"job-{request.job_id}-"))
-        output_dir = artifact_root() / request.job_id
+        root = artifact_root().resolve()
+        output_dir = (root / request.job_id).resolve()
+        if output_dir.parent != root:
+            raise RunnerError(f"jobId 跑出产物目录：{request.job_id}")
         shutil.rmtree(output_dir, ignore_errors=True)
         output_dir.mkdir(parents=True, exist_ok=True)
         cleanup_artifacts()

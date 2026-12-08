@@ -176,8 +176,12 @@ async def test_patch_real_converted_graphs(tmp_path):
     await image.patch(graph, request("minimax-h3-image", {"prompt": "换背景", "images": [f"{COMFY}/files/a.png"] * 3}), tmp_path)
     conditioning = next(node for node in graph.values() if node["class_type"] == "MiniMaxH3ImageConditioning")
     assert conditioning["inputs"]["images.image_2"][0] == "ref_resize_1"
-    resize = next(node for node in graph.values() if node["class_type"] == "ResizeImageMaskNode")
-    assert resize["inputs"]["resize_type"] == "scale by multiplier"
+    resizes = [node for node in graph.values() if node["class_type"] == "ResizeImageMaskNode"]
+    assert len(resizes) >= 2
+    for resize in resizes:
+        assert resize["inputs"]["resize_type"] == "scale by multiplier"
+        assert resize["inputs"]["scale_method"] == "lanczos"
+        assert resize["inputs"]["resize_type.multiplier"] == 1.0
     assert conditioning["inputs"]["images.image_3"][0] == "ref_resize_2"
 
     video = offline(H3Video({"fl2va": "x"}, models_for("minimax-h3-fl2va"), None))
@@ -221,3 +225,19 @@ async def test_temp_preview_filtered_and_outputs_unique(comfy):
     _, emit = collector()
     artifacts = await runner.run(request("minimax-h3-image", {"prompt": "两张"}), emit, asyncio.Event())
     assert [artifact.name for artifact in artifacts] == ["output-0.png", "output-1.png"]
+
+
+@pytest.mark.asyncio
+async def test_video_reference_three_and_four(comfy):
+    H3Video = load_main("h3-video").H3Video
+    for count in (3, 4):
+        comfy.graph = api_graph("video_r2v.json")
+        runner = H3Video({"ref2va": "video_minimax_h3_r2v.json"}, models_for("minimax-h3-ref2va"), ComfyClient(comfy.url))
+        _, emit = collector()
+        urls = [f"{comfy.url}/files/{index}.png" for index in range(count)]
+        await runner.run(request("minimax-h3-ref2va", {"prompt": "她", "reference_urls": urls}), emit, asyncio.Event())
+        node = comfy.submitted["4"]["inputs"]
+        for index in range(count):
+            load_id = node[f"ref_images.ref_image_{index}"][0]
+            assert load_id in comfy.submitted
+            assert comfy.submitted[load_id]["inputs"]["image"] == f"job_test-ref-{index}.png"

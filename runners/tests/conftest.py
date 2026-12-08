@@ -23,6 +23,7 @@ class FakeComfy:
         self.instant = False
         self.fail_free = False
         self.extra_output = False
+        self.fail_asset = False
 
     async def convert(self, request: web.Request) -> web.Response:
         await request.json()
@@ -68,7 +69,12 @@ class FakeComfy:
         return web.json_response({} if not self.fail_free else {"error": "busy"}, status=200 if not self.fail_free else 503)
 
     async def asset(self, request: web.Request) -> web.Response:
+        if self.fail_asset:
+            return web.json_response({"error": "down"}, status=503)
         return web.Response(body=PNG.read_bytes(), content_type="image/png")
+
+    async def redirect(self, request: web.Request) -> web.Response:
+        raise web.HTTPFound("/files/small.png")
 
     async def ws(self, request: web.Request) -> web.WebSocketResponse:
         socket = web.WebSocketResponse()
@@ -102,6 +108,7 @@ async def comfy():
     app.router.add_post("/interrupt", server.interrupt)
     app.router.add_post("/free", server.free)
     app.router.add_get("/files/{name}", server.asset)
+    app.router.add_get("/redirect", server.redirect)
     app.router.add_get("/ws", server.ws)
     runner = web.AppRunner(app)
     await runner.setup()

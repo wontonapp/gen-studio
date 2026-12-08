@@ -72,8 +72,32 @@ async def test_job_id_traversal_rejected(tmp_path, monkeypatch):
     monkeypatch.setenv("RUNNER_ARTIFACT_DIR", str(tmp_path))
     transport = httpx.ASGITransport(app=create_app(Dummy()))
     async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
-        response = await client.post("/runner/run", json={"jobId": "../x", "modelKey": "m", "input": {}})
-        assert response.status_code == 422
+        for job_id in ("../x", ".", ""):
+            response = await client.post("/runner/run", json={"jobId": job_id, "modelKey": "m", "input": {}})
+            assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_value_error_is_invalid_input(tmp_path, monkeypatch):
+    monkeypatch.setenv("RUNNER_ARTIFACT_DIR", str(tmp_path))
+
+    class Bad(Dummy):
+        async def run(self, request, emit, cancel):
+            raise ValueError("首帧没给")
+
+    transport = httpx.ASGITransport(app=create_app(Bad()))
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
+        text = await stream(client, {"jobId": "bad", "modelKey": "m", "input": {}})
+        block = next(part for part in text.split("\n\n") if part.startswith("event: error"))
+        payload = json.loads(next(line[6:] for line in block.splitlines() if line.startswith("data: ")))
+        assert payload["code"] == "invalid_input"
+        assert payload["retryable"] is False
+
+
+@pytest.mark.asyncio
+async def test_history_http_error_is_retryable():
+    with pytest.raises(ComfyUnavailable):
+        await ComfyClient("http://127.0.0.1:1").history("p1")
 
 
 @pytest.mark.asyncio
@@ -93,6 +117,11 @@ async def test_download_limit_and_origin(comfy, tmp_path, monkeypatch):
     assert (tmp_path / "x.png").stat().st_size == 156
     with pytest.raises(ValueError):
         await download("http://other.test/a.png", tmp_path / "y.png")
+    with pytest.raises(ValueError):
+        await download(f"{comfy.url}/redirect", tmp_path / "z.png")
+    comfy.fail_asset = True
+    with pytest.raises(httpx.HTTPStatusError):
+        await download(f"{comfy.url}/files/a.png", tmp_path / "e.png")
 
 
 @pytest.mark.asyncio

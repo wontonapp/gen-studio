@@ -188,31 +188,34 @@ class ComfyClient:
             raise ComfyUnavailable(f"进度通道断了：{error}") from error
 
     async def history(self, prompt_id: str) -> list[dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=60, base_url=self.base) as client:
-            response = await client.get(f"/history/{prompt_id}")
-            if response.status_code != 200:
-                raise ComfyError(f"取结果失败：HTTP {response.status_code}")
-            body = response.json()
-            record = body.get(prompt_id)
-            if record is None:
-                raise ComfyError("ComfyUI 没有这个任务的记录")
-            status = record.get("status", {})
-            if status.get("status_str") == "error":
-                messages = json.dumps(status.get("messages", []), ensure_ascii=False)
-                if "outofmemory" in messages.lower() or "out of memory" in messages.lower():
-                    error = ComfyError("ComfyUI 显存不够")
-                    error.code = "oom_input_too_large"
-                    error.retryable = True
-                    raise error
-                raise ComfyError(f"ComfyUI 任务出错：{messages[:400]}")
-            files: list[dict[str, Any]] = []
-            for output in record.get("outputs", {}).values():
-                for entries in output.values():
-                    if isinstance(entries, list):
-                        for entry in entries:
-                            if isinstance(entry, dict) and "filename" in entry and entry.get("type", "output") == "output":
-                                files.append(entry)
-            return files
+        try:
+            async with httpx.AsyncClient(timeout=60, base_url=self.base) as client:
+                response = await client.get(f"/history/{prompt_id}")
+        except httpx.HTTPError as error:
+            raise ComfyUnavailable(f"取结果时 ComfyUI 断连：{error}") from error
+        if response.status_code != 200:
+            raise ComfyUnavailable(f"取结果失败：HTTP {response.status_code}")
+        body = response.json()
+        record = body.get(prompt_id)
+        if record is None:
+            raise ComfyError("ComfyUI 没有这个任务的记录")
+        status = record.get("status", {})
+        if status.get("status_str") == "error":
+            messages = json.dumps(status.get("messages", []), ensure_ascii=False)
+            if "outofmemory" in messages.lower() or "out of memory" in messages.lower():
+                error = ComfyError("ComfyUI 显存不够")
+                error.code = "oom_input_too_large"
+                error.retryable = True
+                raise error
+            raise ComfyError(f"ComfyUI 任务出错：{messages[:400]}")
+        files: list[dict[str, Any]] = []
+        for output in record.get("outputs", {}).values():
+            for entries in output.values():
+                if isinstance(entries, list):
+                    for entry in entries:
+                        if isinstance(entry, dict) and "filename" in entry and entry.get("type", "output") == "output":
+                            files.append(entry)
+        return files
 
     async def download(self, entry: dict[str, Any], dest: Path) -> Path:
         params = {"filename": entry["filename"], "subfolder": entry.get("subfolder", ""), "type": entry.get("type", "output")}

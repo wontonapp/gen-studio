@@ -8,7 +8,7 @@ from typing import Any
 
 from runner.base import ComfyRunner, make_client, serve
 from runner.server import RunnerModel, RunRequest
-from runner.workflow import WorkflowError, find, images, put
+from runner.workflow import WorkflowError, find, find_all, images, put
 
 MODEL = RunnerModel(model_key="minimax-h3-image", need_mib=23500, runtime_headroom_mib=2000, load_sec_est=60, policy="on_demand")
 
@@ -44,15 +44,18 @@ class H3Image(ComfyRunner):
         uploaded = await self.fetch_and_upload(refs[0], work, f"{request.job_id}-ref-0")
         put(first, "image", uploaded)
         # The placeholder nodes after the first are copies of the resize step.
-        resize = find(graph, "ResizeImageMaskNode")
-        resize["inputs"]["resize_type"] = "scale by multiplier"
-        resize["inputs"].setdefault("scale_method", "lanczos")
+        resizes = find_all(graph, "ResizeImageMaskNode")
+        resize = resizes[0]
+        for node in resizes:
+            node["inputs"]["resize_type"] = "scale by multiplier"
+            node["inputs"].setdefault("scale_method", "lanczos")
+            node["inputs"].setdefault("resize_type.multiplier", 1.0)
         for index, url in enumerate(refs[1:], start=1):
             name = await self.fetch_and_upload(url, work, f"{request.job_id}-ref-{index}")
             load_id = f"ref_load_{index}"
             graph[load_id] = {"class_type": "LoadImage", "inputs": {"image": name}}
             resize_id = f"ref_resize_{index}"
-            graph[resize_id] = {"class_type": "ResizeImageMaskNode", "inputs": {**resize["inputs"], "resize_type": "scale by multiplier", "scale_method": "lanczos", "input": [load_id, 0]}}
+            graph[resize_id] = {"class_type": "ResizeImageMaskNode", "inputs": {**resize["inputs"], "resize_type": "scale by multiplier", "resize_type.multiplier": 1.0, "scale_method": "lanczos", "input": [load_id, 0]}}
             conditioning["inputs"][f"images.image_{index + 1}"] = [resize_id, 0]
             expander = find(graph, "TextGenerateV2")
             if index == 1:
