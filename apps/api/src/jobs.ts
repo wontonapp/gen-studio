@@ -398,7 +398,13 @@ export class JobsService {
     let failures = 0
     const tick = async (): Promise<void> => {
       this.#timers.delete(id)
-      const job = this.#db.job(id)
+      if (this.#stopped) return
+      let job: JobRow | undefined
+      try {
+        job = this.#db.job(id)
+      } catch {
+        return
+      }
       if (job === undefined || !isActive(job.status)) return
       const timeoutMs = (MODEL_BY_ID.get(job.model)?.timeoutSec ?? 300) * 1000 + 120_000
       if (job.started_at !== null && Date.now() - job.started_at > timeoutMs) {
@@ -411,6 +417,7 @@ export class JobsService {
         failures = 0
         await this.#apply(job, snapshot)
       } catch {
+        if (this.#stopped) return
         failures += 1
         if (failures > POLL_FAILURES) {
           await this.#dispatch.cancel(job.dispatch_id, job.user_id).catch(() => undefined)
