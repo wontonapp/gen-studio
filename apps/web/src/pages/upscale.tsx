@@ -22,6 +22,7 @@ export function UpscalePage() {
   })
 
   const submit = async (): Promise<void> => {
+    if (busy) return
     const input = picker.items[0]
     if (input === undefined) {
       setError('先选一张图或一段视频')

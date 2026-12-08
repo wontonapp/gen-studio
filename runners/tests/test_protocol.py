@@ -158,3 +158,36 @@ async def test_download_fallback_without_allowlist(tmp_path, monkeypatch):
     ):
         with pytest.raises(ValueError):
             await download(blocked, tmp_path / "z.png")
+
+
+@pytest.mark.asyncio
+async def test_download_pins_first_resolution(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALLOWED_ASSET_ORIGINS", raising=False)
+    calls = 0
+
+    async def lookup(host, port, **kwargs):
+        nonlocal calls
+        calls += 1
+        address = "93.184.216.34" if calls == 1 else "127.0.0.1"
+        return [(2, 1, 6, "", (address, port))]
+
+    seen: dict = {}
+
+    async def fake_fetch(url, dest, address, host, port):
+        seen.update(url=url, address=address, host=host, port=port)
+        dest.write_bytes(b"ok")
+        return dest
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", lookup)
+    monkeypatch.setattr("runner.server._fetch", fake_fetch)
+    await download("http://rebind.example/a.png", tmp_path / "a.png")
+    assert calls == 1
+    assert seen == {"url": "http://rebind.example/a.png", "address": "93.184.216.34", "host": "rebind.example", "port": 80}
+
+
+@pytest.mark.asyncio
+async def test_download_rejects_userinfo_and_bad_ports(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALLOWED_ASSET_ORIGINS", raising=False)
+    for url in ("http://user:pass@93.184.216.34/x", "http://93.184.216.34:0/x", "http://[64:ff9b::7f00:1]/x"):
+        with pytest.raises(ValueError):
+            await download(url, tmp_path / "x")

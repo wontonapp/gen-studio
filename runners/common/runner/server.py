@@ -93,35 +93,57 @@ async def download(url: str, dest: Path) -> Path:
     allowed = [entry.strip().rstrip("/") for entry in os.environ.get("ALLOWED_ASSET_ORIGINS", "").split(",") if entry.strip()]
     if parsed.scheme not in ("http", "https"):
         raise ValueError(f"素材地址协议不对：{parsed.scheme or '空'}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("素材地址不能带用户名密码")
     if host == "":
         raise ValueError("素材地址没有主机名")
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    port = parsed.port if parsed.port is not None else (443 if parsed.scheme == "https" else 80)
+    if port <= 0:
+        raise ValueError(f"素材地址端口不对：{port}")
     if host == "metadata.google.internal" or port == 8188:
         raise ValueError(f"素材地址不允许：{host}")
     if allowed:
+        matched = False
         for prefix in allowed:
             origin = urlsplit(prefix)
             if origin.scheme == parsed.scheme and (origin.hostname or "").rstrip(".").lower() == host and (origin.port or (443 if origin.scheme == "https" else 80)) == port:
-                return await _fetch(url, dest)
-        raise ValueError(f"素材地址不在允许范围：{url.split('?')[0]}")
+                matched = True
+                break
+        if not matched:
+            raise ValueError(f"素材地址不在允许范围：{url.split('?')[0]}")
     try:
         addresses = [ipaddress.ip_address(host)]
     except ValueError:
-        infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        try:
+            infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as error:
+            raise ValueError(f"素材域名解析不了：{host}") from error
         addresses = [ipaddress.ip_address(info[4][0].split("%", 1)[0]) for info in infos]
+    if not addresses:
+        raise ValueError(f"素材域名没有地址：{host}")
+    resolved: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
     for address in addresses:
-        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-            address = address.ipv4_mapped
-        if not address.is_global:
+        if isinstance(address, ipaddress.IPv6Address) and (address.ipv4_mapped is not None or address in ipaddress.ip_network("64:ff9b::/96") or address in ipaddress.ip_network("::ffff:0:0/96") or address in ipaddress.ip_network("::/96")):
+            address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+        if address.is_link_local:
+            raise ValueError(f"素材地址是链路本地：{host} → {address}")
+        if not allowed and not address.is_global:
             raise ValueError(f"素材地址解析到内网：{host} → {address}")
-    return await _fetch(url, dest)
-    return await _fetch(url, dest)
+        resolved.append(address)
+    return await _fetch(url, dest, str(resolved[0]), host, port)
 
 
-async def _fetch(url: str, dest: Path) -> Path:
+async def _fetch(url: str, dest: Path, address: str, host: str, port: int) -> Path:
+    parsed = urlsplit(url)
+    netloc = f"[{address}]" if ":" in address else address
+    if port not in (80, 443):
+        netloc += f":{port}"
+    target = parsed._replace(netloc=netloc).geturl()
+    headers = {"host": host if port in (80, 443) else f"{host}:{port}"}
+    extension = {"sni_hostname": host} if parsed.scheme == "https" else {}
     limit = int(os.environ.get("MAX_ASSET_BYTES", str(200 * 1024 * 1024)))
     try:
-        async with httpx.AsyncClient(timeout=180, follow_redirects=False) as client, client.stream("GET", url) as response:
+        async with httpx.AsyncClient(timeout=180, follow_redirects=False, trust_env=False) as client, client.stream("GET", target, headers=headers, extensions=extension) as response:
             if response.is_redirect:
                 raise ValueError(f"素材地址重定向到 {response.headers.get('location', '未知')}")
             response.raise_for_status()
