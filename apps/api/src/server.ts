@@ -19,7 +19,6 @@ export interface Studio {
   app: FastifyInstance
   db: Db
   jobs: JobsService
-  jobsResume: () => Promise<void>
 }
 
 export function create(config: Config): Studio {
@@ -82,7 +81,7 @@ export function create(config: Config): Studio {
     jobs.stopAll()
     db.close()
   })
-  return { app, db, jobs, jobsResume: () => jobs.resume() }
+  return { app, db, jobs }
 }
 
 async function main(): Promise<void> {

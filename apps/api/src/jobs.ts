@@ -449,13 +449,13 @@ export class JobsService {
     let changed = false
     switch (snapshot.status) {
       case 'queued':
-        changed = this.#update(job, { status: 'queued', queue_position: snapshot.queuePosition, eta_sec: null, progress: 0 })
+        changed = this.#update(current, { status: 'queued', queue_position: snapshot.queuePosition, eta_sec: null, progress: 0 })
         break
       case 'assigned':
-        changed = this.#update(job, { status: 'loading_model', progress: 0, queue_position: null, started_at: current.started_at ?? Date.now(), stage: '正在加载模型' })
+        changed = this.#update(current, { status: 'loading_model', progress: 0, queue_position: null, started_at: current.started_at ?? Date.now(), stage: '正在加载模型' })
         break
       case 'loading_model':
-        changed = this.#update(job, {
+        changed = this.#update(current, {
           status: 'loading_model',
           progress: Math.max(current.progress, Math.min(0.1, progress ?? 0)),
           queue_position: null,
@@ -465,7 +465,7 @@ export class JobsService {
         break
       case 'running':
       case 'uploading':
-        changed = this.#update(job, {
+        changed = this.#update(current, {
           status: snapshot.status,
           progress: Math.max(current.progress, Math.min(0.99, progress ?? current.progress)),
           queue_position: null,
@@ -474,7 +474,7 @@ export class JobsService {
         })
         break
       case 'cancelling':
-        changed = this.#update(job, { status: 'cancelling', stage: '正在取消' })
+        changed = this.#update(current, { status: 'cancelling', stage: '正在取消' })
         break
       case 'succeeded':
         await this.#finish(job, 'succeeded', undefined, snapshot.artifacts)

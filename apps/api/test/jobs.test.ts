@@ -142,7 +142,45 @@ test('重启时提交到一半的任务直接失败，不占配额', async (t) =
   t.after(harness.close)
   const id = 'job_orphan' + Date.now()
   harness.studio.db.insertJob({ id, userId: 'alice', kind: 'image', model: 'minimax-h3-image', params: '{}', priority: 'normal', createdAt: Date.now() })
-  await harness.studio.jobsResume()
+  await harness.studio.jobs.resume()
   assert.equal(harness.studio.db.job(id)!.status, 'failed')
   assert.equal(harness.studio.db.activeCount('alice'), 0)
+})
+
+async function signedWebhook(harness: Awaited<ReturnType<typeof setup>>, body: object): Promise<Response> {
+  const raw = JSON.stringify(body)
+  const signature = createHmac('sha256', harness.config.webhookSecret!).update(raw).digest('hex')
+  return fetch(`${harness.base}/internal/webhooks/dispatch`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-dispatch-signature': `sha256=${signature}` }, body: raw })
+}
+
+test('签名 webhook 落终态，晚到的 running 不改回去', async (t) => {
+  const harness = await setup({ jobSec: 20 })
+  t.after(harness.close)
+  const response = await json(harness, 'POST', '/v1/images/generations', { prompt: 'webhook' }, { ...auth(), prefer: 'respond-async' })
+  const job = (await response.json()) as { id: string }
+  await waitStatus(harness, job.id, ['running'])
+  const dispatchId = harness.studio.db.job(job.id)!.dispatch_id!
+  const failed = await signedWebhook(harness, { jobId: dispatchId, status: 'failed', error: { code: 'content_rejected', message: 'raw' } })
+  assert.equal(failed.status, 200)
+  const done = await waitStatus(harness, job.id, ['failed'])
+  assert.equal((done.error as { code: string }).code, 'content_rejected')
+  const late = await signedWebhook(harness, { jobId: dispatchId, status: 'running', progress: { progress: 0.2 } })
+  assert.equal(late.status, 200)
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  assert.equal(harness.studio.db.job(job.id)!.status, 'failed')
+})
+
+test('轮询瞬断不误杀，恢复后继续完成', async (t) => {
+  const harness = await setup({ jobSec: 3 })
+  t.after(harness.close)
+  const response = await json(harness, 'POST', '/v1/images/generations', { prompt: '瞬断' }, { ...auth(), prefer: 'respond-async' })
+  const job = (await response.json()) as { id: string }
+  await waitStatus(harness, job.id, ['running'])
+  const real = harness.config.dispatchUrl
+  harness.config.dispatchUrl = 'http://127.0.0.1:1'
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  assert.notEqual(harness.studio.db.job(job.id)!.status, 'failed')
+  harness.config.dispatchUrl = real
+  const done = await waitStatus(harness, job.id, ['succeeded'], 30_000)
+  assert.equal(done.status, 'succeeded')
 })
