@@ -115,8 +115,16 @@ async def test_download_limit_and_origin(comfy, tmp_path, monkeypatch):
     monkeypatch.setenv("MAX_ASSET_BYTES", "200")
     await download(f"{comfy.url}/files/x", tmp_path / "x.png")
     assert (tmp_path / "x.png").stat().st_size == 156
-    with pytest.raises(ValueError):
-        await download("http://other.test/a.png", tmp_path / "y.png")
+    for blocked in (
+        "http://other.test/a.png",
+        "ftp://other.test/a.png",
+        "http://user@169.254.169.254/latest/meta-data",
+        "http://169.254.170.2/x",
+        "http://metadata.google.internal/x",
+        "http://127.0.0.1:8188/system_stats",
+    ):
+        with pytest.raises(ValueError):
+            await download(blocked, tmp_path / "y.png")
     with pytest.raises(ValueError):
         await download(f"{comfy.url}/redirect", tmp_path / "z.png")
     comfy.fail_asset = True

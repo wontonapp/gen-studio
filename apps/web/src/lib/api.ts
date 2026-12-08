@@ -125,7 +125,13 @@ export const api = {
     const blobs: { blob: Blob; name: string }[] = []
     for (const image of images) {
       const headers: Record<string, string> = token === null ? {} : { authorization: `Bearer ${token}` }
-      const response = await fetch(`/api/assets/${encodeURIComponent(image.assetId)}`, { headers })
+      let response: Response
+      try {
+        response = await fetch(`/api/assets/${encodeURIComponent(image.assetId)}`, { headers })
+      } catch {
+        throw new ApiError(0, 'network', '网络断了，检查一下连接')
+      }
+      if (response.status === 401) expire()
       if (!response.ok) {
         const error = (await response.json().catch(() => undefined)) as { error?: { code?: string; message?: string } } | undefined
         throw new ApiError(response.status, error?.error?.code ?? `http_${response.status}`, error?.error?.message ?? '参考图过期了，重新选一张')
@@ -160,6 +166,7 @@ export function humanError(error: unknown): { message: string; code: string; sta
     if (error.code === 'invalid_params' && error.message !== '' && !error.message.startsWith('出错了')) {
       return { message: error.message, code: error.code, status: error.status }
     }
+    if (error.code === 'invalid_params' && (error.message === '' || error.message.startsWith('出错了'))) return { message: '参数不对', code: error.code, status: error.status }
     return { message: HUMAN[error.code] ?? error.message, code: error.code, status: error.status }
   }
   return { message: error instanceof Error ? error.message : String(error), code: 'unknown', status: 0 }

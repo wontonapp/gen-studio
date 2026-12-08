@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
 import re
 from collections.abc import Awaitable, Callable
@@ -87,10 +88,20 @@ def artifact_root() -> Path:
 
 async def download(url: str, dest: Path) -> Path:
     parsed = urlsplit(url)
-    host = parsed.netloc
+    host = parsed.hostname or ""
     allowed = [entry.strip().rstrip("/") for entry in os.environ.get("ALLOWED_ASSET_ORIGINS", "").split(",") if entry.strip()]
-    if host == "169.254.169.254" or host.endswith(":8188"):
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"素材地址协议不对：{parsed.scheme or '空'}")
+    metadata = host == "metadata.google.internal" or host == "fd00:ec2::254"
+    if metadata or parsed.port == 8188:
         raise ValueError(f"素材地址不允许：{host}")
+    try:
+        address = ipaddress.ip_address(host)
+        if address.is_link_local:
+            raise ValueError(f"素材地址是链路本地：{host}")
+    except ValueError as error:
+        if "素材地址" in str(error):
+            raise
     if allowed and not any(url.startswith(prefix + "/") for prefix in allowed):
         raise ValueError(f"素材地址不在允许范围：{url.split('?')[0]}")
     limit = int(os.environ.get("MAX_ASSET_BYTES", str(200 * 1024 * 1024)))

@@ -9,7 +9,7 @@ import { useJobs, useModel } from '@/lib/jobs'
 import type { ModelView } from '@/lib/types'
 
 export function VideoPage() {
-  const { apply, models, loading, refresh } = useJobs()
+  const { apply, models, loading } = useJobs()
   const model = useModel('video')
   const [mode, setMode] = useState<'fl2va' | 'ref2va'>('fl2va')
   const [prompt, setPrompt] = useState('')
@@ -93,7 +93,7 @@ export function VideoPage() {
         disabled={!spec?.available || first.busy || last.busy || refs.busy}
         error={error}
         status={loading || models === null ? '正在连接…' : !model.dispatchOk ? '调度器暂时不可用' : !spec?.available ? '这个方式现在还没上线' : '正在上传…'}
-        onRetry={() => void refresh()}
+        onRetry={() => void submit()}
         submitLabel="生成视频"
         advanced={
           <Field label="种子">
@@ -139,7 +139,6 @@ export function VideoPage() {
         </div>
         <Switch checked={audio} onChange={setAudio} label="带声音" disabled={busy} />
       </Composer>
-      {spec !== undefined && !spec.available ? <p className="px-1 text-[13px] text-muted-foreground">这个方式现在还没上线。</p> : null}
     </StudioPage>
   )
 }

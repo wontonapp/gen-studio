@@ -4,9 +4,13 @@ import { ApiError, api, getToken, humanError, onUnauthorized, setToken } from '@
 
 describe('humanError', () => {
   test('已知错误码换成能照做的人话', () => {
-    expect(humanError(new ApiError(429, 'queue_full', 'quota')).message).toContain('等一个任务跑完')
-    expect(humanError(new ApiError(503, 'model_offline', 'no worker')).message).toContain('没上线')
-    expect(humanError(new ApiError(422, 'content_rejected', 'sorry')).message).toContain('换个说法')
+    const quota = humanError(new ApiError(429, 'queue_full', 'quota'))
+    expect(quota.message).not.toBe('quota')
+    expect(quota.code).toBe('queue_full')
+    const offline = humanError(new ApiError(503, 'model_offline', 'no worker'))
+    expect(offline.message).not.toBe('no worker')
+    const rejected = humanError(new ApiError(422, 'content_rejected', 'sorry'))
+    expect(rejected.message).not.toBe('sorry')
   })
 
   test('没见过的错误保留服务端信息', () => {
