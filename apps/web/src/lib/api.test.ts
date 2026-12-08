@@ -1,0 +1,53 @@
+import { describe, expect, test, vi } from 'vitest'
+
+import { ApiError, api, getToken, humanError, onUnauthorized, setToken } from '@/lib/api'
+
+describe('humanError', () => {
+  test('已知错误码换成能照做的人话', () => {
+    expect(humanError(new ApiError(429, 'queue_full', 'quota')).message).toContain('等一个任务跑完')
+    expect(humanError(new ApiError(503, 'model_offline', 'no worker')).message).toContain('没上线')
+    expect(humanError(new ApiError(422, 'content_rejected', 'sorry')).message).toContain('换个说法')
+  })
+
+  test('没见过的错误保留服务端信息', () => {
+    const result = humanError(new ApiError(500, 'weird', '服务端说这个不行'))
+    expect(result.message).toBe('服务端说这个不行')
+    expect(result.code).toBe('weird')
+  })
+})
+
+describe('token 存取', () => {
+  test('写进 localStorage，清掉后为空', () => {
+    setToken('abc-token')
+    expect(getToken()).toBe('abc-token')
+    expect(localStorage.getItem('studio-token')).toBe('abc-token')
+    setToken(null)
+    expect(getToken()).toBeNull()
+    expect(localStorage.getItem('studio-token')).toBeNull()
+  })
+})
+
+describe('鉴权与资产下载', () => {
+  test('401 清掉内存令牌并通知界面', async () => {
+    const calls: string[] = []
+    const unsubscribe = onUnauthorized(() => calls.push('logout'))
+    setToken('expired-token')
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'x' } }), { status: 401 }))
+    await expect(api.job('job_1')).rejects.toMatchObject({ status: 401 })
+    expect(getToken()).toBeNull()
+    expect(calls).toEqual(['logout'])
+    fetchMock.mockRestore()
+    unsubscribe()
+  })
+
+  test('edit 拉参考图带鉴权头，403 时不提交表单', async () => {
+    setToken('abc-token')
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: { code: 'url_expired', message: '过期' } }), { status: 403 }))
+    await expect(api.edit({}, [{ assetId: 'ast_1', name: 'a.png', url: '/api/assets/ast_1?exp=1&sig=x', mime: 'image/png', bytes: 1 }])).rejects.toMatchObject({ code: 'url_expired' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(String(url)).toContain('/api/assets/ast_1')
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer abc-token')
+    fetchMock.mockRestore()
+  })
+})
