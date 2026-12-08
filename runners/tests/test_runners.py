@@ -53,7 +53,7 @@ def models_for(model_key: str, need: int = 1000) -> list[RunnerModel]:
 
 
 def request(model: str, payload: dict) -> RunRequest:
-    return RunRequest(job_id="job_test", model_key=model, input=payload, upload_target="")
+    return RunRequest(job_id="job_test", model_key=model, input=payload)
 
 
 def collector():
@@ -197,6 +197,16 @@ async def test_patch_real_converted_graphs(tmp_path):
     await music.patch(graph, request("minimax-music3", {"prompt": "民谣", "duration_sec": 30}), tmp_path)
     encode = next(node for node in graph.values() if node["class_type"] == "MiniMaxMusic3TextEncode")
     assert encode["inputs"]["caption"] == "民谣"
+
+    for count in (1, 3, 4):
+        video_graph = api_graph("real_video_r2v.api.json")
+        await video.patch(video_graph, request("minimax-h3-ref2va", {"prompt": "她", "reference_urls": [f"{COMFY}/files/{index}.png" for index in range(count)]}), tmp_path)
+        reference = next(node for node in video_graph.values() if node["class_type"] == "MiniMaxH3ReferenceToVideo")
+        for index in range(count):
+            load_id = reference["inputs"][f"ref_images.ref_image_{index}"][0]
+            assert load_id in video_graph
+            assert video_graph[load_id]["inputs"]["image"] == f"job_test-ref-{index}.png"
+        assert sum(1 for value in video_graph.values() if value["class_type"] == "LoadImage") == count
 
     up = offline(SeedVR2({"video": "x"}, models_for("seedvr2"), None))
     graph = api_graph("real_seedvr_video.api.json")

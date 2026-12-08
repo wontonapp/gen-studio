@@ -24,6 +24,7 @@ class FakeComfy:
         self.fail_free = False
         self.extra_output = False
         self.fail_asset = False
+        self.upload_dir: Path | None = None
 
     async def convert(self, request: web.Request) -> web.Response:
         await request.json()
@@ -39,8 +40,9 @@ class FakeComfy:
                 break
         self.uploaded.append(part.filename)
         data = await part.read()
-        (FIXTURES / "uploads").mkdir(exist_ok=True)
-        (FIXTURES / "uploads" / part.filename).write_bytes(data)
+        target = self.upload_dir or FIXTURES / "uploads"
+        target.mkdir(parents=True, exist_ok=True)
+        (target / part.filename).write_bytes(data)
         return web.json_response({"name": part.filename, "subfolder": "", "type": "input"})
 
     async def prompt(self, request: web.Request) -> web.Response:
@@ -96,8 +98,9 @@ class FakeComfy:
 
 
 @pytest.fixture
-async def comfy():
+async def comfy(tmp_path, monkeypatch):
     server = FakeComfy()
+    server.upload_dir = tmp_path / "uploads"
     app = web.Application()
     app.router.add_post("/workflow/convert", server.convert)
     app.router.add_post("/upload/image", server.upload)
@@ -116,14 +119,9 @@ async def comfy():
     await site.start()
     port = site._server.sockets[0].getsockname()[1]
     server.url = f"http://127.0.0.1:{port}"
+    monkeypatch.setenv("ALLOWED_ASSET_ORIGINS", server.url)
     yield server
     await runner.cleanup()
-
-
-@pytest.fixture(autouse=True)
-def clean_uploads():
-    (FIXTURES / "uploads").mkdir(exist_ok=True)
-    yield
 
 
 def api_graph(name: str) -> dict:

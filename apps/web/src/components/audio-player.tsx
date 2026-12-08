@@ -28,6 +28,7 @@ export function AudioPlayer({ src, className, cover = false }: { src: string; cl
     }
     const failedToPlay = (): void => setFailed(true)
     setFailed(false)
+    setPlaying(false)
     setCurrent(0)
     setDuration(0)
     element.addEventListener('timeupdate', time)

@@ -22,7 +22,7 @@ export function Switch({ checked, onChange, label, disabled = false }: { checked
 
 export function Segmented<T extends string | number>({ value, options, onChange, disabled = false }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (value: T) => void; disabled?: boolean }) {
   return (
-    <div className="inline-flex h-9 rounded-md border border-border bg-muted p-0.5">
+    <div className="flex h-9 w-full rounded-md border border-border bg-muted p-0.5">
       {options.map((option) => (
         <button
           key={String(option.value)}
@@ -30,7 +30,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           disabled={disabled}
           onClick={() => onChange(option.value)}
           className={cn(
-            'h-full min-w-12 rounded-[5px] px-3 text-[13px] font-medium transition-colors disabled:opacity-50',
+            'h-full min-w-0 flex-1 whitespace-nowrap rounded-[5px] px-2 text-[13px] font-medium transition-colors disabled:opacity-50',
             option.value === value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
           )}
         >

@@ -26,6 +26,7 @@ export function usePicked(max: number, accept: string) {
 
   const add = useCallback(
     async (files: FileList | File[]) => {
+      setError(null)
       const room = max - items.length
       if (room <= 0) {
         setError(`最多选 ${max} 个`)
@@ -41,10 +42,10 @@ export function usePicked(max: number, accept: string) {
         setError(chosen.length === 0 ? '没选到文件' : '文件是空的、太大或格式不支持')
         return
       }
-      if (usable.length < chosen.length) setError('有文件太大或格式不支持，已跳过')
-      if (usable.length > room) setError(`最多选 ${room} 个，多余的已跳过`)
+      const skipped = usable.length < chosen.length ? '有文件太大或格式不支持，已跳过' : ''
+      const overflow = usable.length > room ? `最多选 ${room} 个，多余的已跳过` : ''
       setBusy(true)
-      setError(null)
+      if (skipped !== '' || overflow !== '') setError([skipped, overflow].filter(Boolean).join('；'))
       try {
         for (const file of usable.slice(0, room)) {
           const asset = await api.upload(file)
@@ -58,7 +59,7 @@ export function usePicked(max: number, accept: string) {
         setBusy(false)
       }
     },
-    [items.length, max]
+    [accept, items.length, max]
   )
 
   const remove = useCallback((index: number) => {

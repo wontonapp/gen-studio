@@ -402,7 +402,11 @@ export class JobsService {
       let job: JobRow | undefined
       try {
         job = this.#db.job(id)
-      } catch {
+      } catch (error) {
+        if (this.#stopped) return
+        failures += 1
+        console.error('poll job', id, error)
+        this.#timers.set(id, setTimeout(() => void tick(), failures > POLL_FAILURES ? 5_000 : 1_000))
         return
       }
       if (job === undefined || !isActive(job.status)) return
@@ -414,6 +418,7 @@ export class JobsService {
       if (job.dispatch_id === null) return
       try {
         const snapshot = await this.#dispatch.snapshot(job.dispatch_id, job.user_id)
+        if (this.#stopped) return
         failures = 0
         await this.#apply(job, snapshot)
       } catch {
@@ -421,12 +426,23 @@ export class JobsService {
         failures += 1
         if (failures > POLL_FAILURES) {
           await this.#dispatch.cancel(job.dispatch_id, job.user_id).catch(() => undefined)
+          if (this.#stopped) return
           await this.#finish(job, 'failed', { code: 'upstream_error', message: '调度器一直连不上，任务中断了' })
           return
         }
       }
-      const current = this.#db.job(id)
-      if (!this.#stopped && current !== undefined && isActive(current.status)) this.#timers.set(id, setTimeout(() => void tick(), 1_000))
+      if (this.#stopped) return
+      let current: JobRow | undefined
+      try {
+        current = this.#db.job(id)
+      } catch (error) {
+        if (this.#stopped) return
+        failures += 1
+        console.error('poll job', id, error)
+        this.#timers.set(id, setTimeout(() => void tick(), failures > POLL_FAILURES ? 5_000 : 1_000))
+        return
+      }
+      if (current !== undefined && isActive(current.status)) this.#timers.set(id, setTimeout(() => void tick(), 1_000))
     }
     this.#timers.set(id, setTimeout(() => void tick(), 300))
   }

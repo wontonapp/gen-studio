@@ -162,7 +162,7 @@ cd apps/web && GEN_STUDIO_API=http://127.0.0.1:3720 npx vite
 
 - ComfyUI 容器（GPL-3.0，独立进程，只走 HTTP/WS）
 - FFmpeg（LGPL-2.1，独立进程调用）
-- Fastify（MIT）、@fastify/multipart（MIT）、React（MIT）、Vite（MIT）、Tailwind CSS（MIT）、lucide（ISC）
+- Fastify（MIT）、@fastify/multipart（MIT）、React（MIT）、React Router（MIT）、Vite（MIT）、vite-plugin-pwa（MIT）、Tailwind CSS（MIT）、kubai-icons-react（MIT）、clsx（MIT）、tailwind-merge（MIT）、@fontsource-variable/geist（OFL-1.1）
 - Python: FastAPI（MIT）、httpx（BSD-3）、websockets（BSD-3）、pydantic（MIT）、uvicorn（BSD-3）
 
 [SethRobinson/comfyui-workflow-to-api-converter-endpoint](https://github.com/SethRobinson/comfyui-workflow-to-api-converter-endpoint)（MIT）

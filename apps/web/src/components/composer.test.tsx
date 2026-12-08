@@ -5,16 +5,15 @@ import { describe, expect, test, vi } from 'vitest'
 
 import { Composer } from '@/components/composer'
 
-function Harness({ promptOptional = false }: { promptOptional?: boolean }) {
+function Harness({ promptOptional = false, onSubmit = () => undefined }: { promptOptional?: boolean; onSubmit?: () => void }) {
   const [prompt, setPrompt] = useState('')
-  const [, setSubmitted] = useState(0)
   return (
     <Composer
       prompt={prompt}
       onPrompt={setPrompt}
       placeholder="描述画面"
       examples={['橘猫', '雪山']}
-      onSubmit={() => setSubmitted((value) => value + 1)}
+      onSubmit={onSubmit}
       busy={false}
       disabled={false}
       error={null}
@@ -47,19 +46,19 @@ describe('Composer', () => {
 
   test('放大这类可空提示词的页面没字也能交', async () => {
     const user = userEvent.setup()
-    render(<Harness promptOptional />)
-    const submit = screen.getByRole('button', { name: /生成/ })
-    expect(submit).toBeEnabled()
-    await user.click(submit)
-    expect(submit).toBeEnabled()
+    const onSubmit = vi.fn()
+    render(<Harness promptOptional onSubmit={onSubmit} />)
+    await user.click(screen.getByRole('button', { name: /生成/ }))
+    expect(onSubmit).toHaveBeenCalledOnce()
   })
 
-  test('回车提交会走 onSubmit', async () => {
+  test('有提示词后点生成会走 onSubmit', async () => {
     const user = userEvent.setup()
-    render(<Harness />)
+    const onSubmit = vi.fn()
+    render(<Harness onSubmit={onSubmit} />)
     await user.type(screen.getByPlaceholderText('描述画面'), '橘猫')
-    await user.type(screen.getByPlaceholderText('描述画面'), '{Enter}')
-    expect(screen.getByRole('button', { name: /生成/ })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: /生成/ }))
+    expect(onSubmit).toHaveBeenCalledOnce()
   })
 })
 

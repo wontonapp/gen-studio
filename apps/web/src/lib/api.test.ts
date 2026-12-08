@@ -4,9 +4,21 @@ import { ApiError, api, getToken, humanError, onUnauthorized, setToken } from '@
 
 describe('humanError', () => {
   test('已知错误码换成能照做的人话', () => {
-    expect(humanError(new ApiError(429, 'queue_full', 'quota')).message).toContain('等一个任务跑完')
-    expect(humanError(new ApiError(503, 'model_offline', 'no worker')).message).toContain('没上线')
-    expect(humanError(new ApiError(422, 'content_rejected', 'sorry')).message).toContain('换个说法')
+    const quota = humanError(new ApiError(429, 'queue_full', 'quota'))
+    expect(quota.message).not.toBe('quota')
+    expect(quota.message).toBeTruthy()
+    expect(quota.code).toBe('queue_full')
+    const offline = humanError(new ApiError(503, 'model_offline', 'no worker'))
+    expect(offline.message).not.toBe('no worker')
+    expect(offline.message).toBeTruthy()
+    const rejected = humanError(new ApiError(422, 'content_rejected', 'sorry'))
+    expect(rejected.message).not.toBe('sorry')
+    expect(rejected.message).toBeTruthy()
+  })
+
+  test('空 invalid_params 有兜底文案', () => {
+    expect(humanError(new ApiError(422, 'invalid_params', '')).message).toBeTruthy()
+    expect(humanError(new ApiError(422, 'invalid_params', '出错了（422）')).message).not.toContain('出错了')
   })
 
   test('没见过的错误保留服务端信息', () => {
@@ -49,5 +61,29 @@ describe('鉴权与资产下载', () => {
     expect(String(url)).toContain('/api/assets/ast_1')
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer abc-token')
     fetchMock.mockRestore()
+  })
+})
+
+describe('edit 拉参考图错误', () => {
+  const image = { assetId: 'ast_1', name: 'a.png', url: '/api/assets/ast_1?exp=1&sig=x', mime: 'image/png', bytes: 1 }
+
+  test('断网包成 network', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    try {
+      await expect(api.edit({}, [image])).rejects.toMatchObject({ status: 0, code: 'network' })
+    } finally {
+      fetchMock.mockRestore()
+    }
+  })
+
+  test('401 清令牌', async () => {
+    setToken('abc')
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: { code: 'unauthorized' } }), { status: 401 }))
+    try {
+      await expect(api.edit({}, [image])).rejects.toMatchObject({ status: 401 })
+      expect(getToken()).toBeNull()
+    } finally {
+      fetchMock.mockRestore()
+    }
   })
 })

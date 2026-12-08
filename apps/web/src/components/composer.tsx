@@ -97,7 +97,7 @@ export function Composer({
       {error !== null ? (
         <div className="flex items-start gap-2 px-1 text-[13px] text-destructive">
           <p className="flex-1">{error}</p>
-          {onRetry !== undefined ? <button type="button" onClick={onRetry} className="shrink-0 underline underline-offset-2">重试</button> : null}
+          {onRetry !== undefined ? <button type="button" onClick={onRetry} disabled={!canSubmit} className="shrink-0 underline underline-offset-2 disabled:opacity-50">重试</button> : null}
         </div>
       ) : null}
       <Button type="submit" variant="seal" size="lg" className="w-full" disabled={!canSubmit}>

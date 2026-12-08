@@ -8,7 +8,7 @@ import { api, humanError } from '@/lib/api'
 import { useJobs, useModel } from '@/lib/jobs'
 
 export function UpscalePage() {
-  const { apply, models, loading, refresh } = useJobs()
+  const { apply, models, loading } = useJobs()
   const model = useModel('upscale')
   const [prompt, setPrompt] = useState('')
   const [scale, setScale] = useState(2)
@@ -22,6 +22,7 @@ export function UpscalePage() {
   })
 
   const submit = async (): Promise<void> => {
+    if (busy) return
     const input = picker.items[0]
     if (input === undefined) {
       setError('先选一张图或一段视频')
@@ -50,7 +51,7 @@ export function UpscalePage() {
         disabled={!model.available || picker.busy}
         error={error}
         status={loading || models === null ? '正在连接…' : !model.dispatchOk ? '调度器暂时不可用' : !model.available ? '模型没上线' : '正在上传…'}
-        onRetry={() => void refresh()}
+        onRetry={() => void submit()}
         promptOptional
         submitLabel="让画质变清晰"
         top={
