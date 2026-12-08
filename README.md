@@ -144,7 +144,7 @@ python3 -m venv .cache/py
 .cache/py/bin/pip install -r vendor/vram-dispatch/fake-worker/requirements.txt
 # 三个终端：
 scripts/dev-dispatch.sh
-cd apps/api && AUTH_MODE=none SIGN_SECRET=3f8a1c6e9b4d7f2a5c0e8d3b6a1f9c4e7d2b5a8f0c3e6b9d1a4f7c2e5b8d0a3f DISPATCH_TOKEN=6b2e9f4a7c1d8e5b3a0f6c9d2e7b4a1f DATA_DIR=/tmp/studio npx tsx src/server.ts
+cd apps/api && AUTH_MODE=none HOST=127.0.0.1 SIGN_SECRET=3f8a1c6e9b4d7f2a5c0e8d3b6a1f9c4e7d2b5a8f0c3e6b9d1a4f7c2e5b8d0a3f DISPATCH_TOKEN=6b2e9f4a7c1d8e5b3a0f6c9d2e7b4a1f DATA_DIR=/tmp/studio npx tsx src/server.ts
 cd apps/web && GEN_STUDIO_API=http://127.0.0.1:3720 npx vite
 ```
 

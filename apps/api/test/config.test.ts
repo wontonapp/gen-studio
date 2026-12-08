@@ -4,7 +4,7 @@ import test from 'node:test'
 
 import { loadConfig } from '../src/config.js'
 
-const KEYS = ['HOST', 'AUTH_MODE', 'AUTH_TOKENS', 'SERVICE_TOKENS', 'SIGN_SECRET', 'DISPATCH_TOKEN', 'WEBHOOK_SECRET'] as const
+const KEYS = ['HOST', 'AUTH_MODE', 'AUTH_TOKENS', 'SERVICE_TOKENS', 'SIGN_SECRET', 'DISPATCH_TOKEN', 'WEBHOOK_SECRET', 'WEBHOOK_URL'] as const
 
 function env(values: Partial<Record<(typeof KEYS)[number], string>>): void {
   for (const key of KEYS) delete process.env[key]
@@ -62,4 +62,14 @@ test('照抄 .env.example 不改会拒绝启动', async () => {
   }
   assert.equal(process.env.SERVICE_TOKENS, undefined)
   assert.throws(() => loadConfig(), /占位/)
+})
+
+test('WEBHOOK_SECRET 过短或占位都拒绝', () => {
+  env({ AUTH_TOKENS: 'alice-token-123456', SIGN_SECRET: 'a'.repeat(32), DISPATCH_TOKEN: 'dispatch-token-123456', WEBHOOK_URL: 'https://example.com/hook' })
+  process.env.WEBHOOK_SECRET = 'short'
+  assert.throws(() => loadConfig(), /WEBHOOK_SECRET/)
+  process.env.WEBHOOK_SECRET = 'change-me-webhook'
+  assert.throws(() => loadConfig(), /占位/)
+  process.env.WEBHOOK_SECRET = 'webhook-secret-123456'
+  assert.equal(loadConfig().webhookSecret, 'webhook-secret-123456')
 })
